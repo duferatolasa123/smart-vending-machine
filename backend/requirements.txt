@@ -9,3 +9,4 @@ email-validator
 PyJWT
 pwdlib[argon2]
 psycopg[binary]
+httpx
