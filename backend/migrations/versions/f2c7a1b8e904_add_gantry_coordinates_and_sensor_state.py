@@ -1,7 +1,7 @@
 """add XY gantry coordinates and persisted sensor state
 
 Revision ID: f2c7a1b8e904
-Revises: d281a095f1c4
+Revises: 4af103c89d72
 """
 
 from typing import Sequence, Union
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "f2c7a1b8e904"
-down_revision: Union[str, Sequence[str], None] = "d281a095f1c4"
+down_revision: Union[str, Sequence[str], None] = "4af103c89d72"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
