@@ -29,9 +29,9 @@ export default function PaymentResultPage() {
   const paid = state === "paid";
   const review = state === "review";
   const Icon = paid ? CheckCircle2 : review ? AlertTriangle : Clock3;
-  const title = paid ? "Paid" : review ? "Ask for help" : state === "checking" ? "Checking payment" : "Payment pending";
+  const title = paid ? "Payment confirmed" : review ? "Ask for help" : state === "checking" ? "Checking payment" : "Payment pending";
   const message = paid
-    ? "Return to the machine."
+    ? "Your payment was confirmed successfully. Your products are now being prepared."
     : review
       ? "Show the order number to staff."
       : "Continue at the machine.";
