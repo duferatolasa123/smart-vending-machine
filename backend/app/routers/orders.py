@@ -65,7 +65,13 @@ def get_customer_order_status(
         .limit(1)
     )
     rows = db.execute(
-        select(OrderItem, Product.name, DispenseJob.status)
+        select(
+            OrderItem,
+            Product.name,
+            DispenseJob.status,
+            DispenseJob.sensor_confirmed,
+            DispenseJob.sensor_event_id,
+        )
         .join(Product, Product.id == OrderItem.product_id)
         .outerjoin(DispenseJob, DispenseJob.order_item_id == OrderItem.id)
         .where(OrderItem.order_id == order.id)
@@ -84,7 +90,15 @@ def get_customer_order_status(
                 product_name=product_name,
                 quantity=item.quantity,
                 dispense_status=job_status,
+                sensor_confirmed=sensor_confirmed,
+                sensor_event_id=sensor_event_id,
             )
-            for item, product_name, job_status in rows
+            for (
+                item,
+                product_name,
+                job_status,
+                sensor_confirmed,
+                sensor_event_id,
+            ) in rows
         ],
     )

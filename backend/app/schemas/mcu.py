@@ -13,6 +13,10 @@ class McuDispenseCommand(BaseSchema):
     slot_code: str
     motor_channel: int = Field(ge=1, le=6)
     quantity: int = Field(gt=0)
+    gantry_profile: str = "XY_GRAB_RELEASE_V1"
+    x_position_mm: int = Field(ge=0, le=2000)
+    y_position_mm: int = Field(ge=0, le=2000)
+    pickup_height_mm: int = Field(ge=0, le=1000)
     sensor_timeout_seconds: int = Field(default=12, ge=1, le=60)
 
 

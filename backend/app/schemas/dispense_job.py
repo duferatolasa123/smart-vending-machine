@@ -17,6 +17,8 @@ class DispenseJobResponse(TimestampSchema):
     error_message: str | None
     started_at: datetime | None
     completed_at: datetime | None
+    sensor_confirmed: bool
+    sensor_event_id: str | None
 
 class DispenseJobResult(BaseSchema):
     command_id: str

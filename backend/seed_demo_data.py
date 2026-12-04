@@ -24,6 +24,7 @@ PRODUCTS = (
         "quantity": 12,
         "capacity": 20,
         "motor_channel": 1,
+        "x_position_mm": 100, "y_position_mm": 100, "pickup_height_mm": 120,
     },
     {
         "slot_code": "A2",
@@ -36,6 +37,7 @@ PRODUCTS = (
         "quantity": 8,
         "capacity": 15,
         "motor_channel": 2,
+        "x_position_mm": 220, "y_position_mm": 100, "pickup_height_mm": 120,
     },
     {
         "slot_code": "A3",
@@ -48,6 +50,7 @@ PRODUCTS = (
         "quantity": 10,
         "capacity": 15,
         "motor_channel": 3,
+        "x_position_mm": 340, "y_position_mm": 100, "pickup_height_mm": 120,
     },
     {
         "slot_code": "A4",
@@ -60,6 +63,7 @@ PRODUCTS = (
         "quantity": 10,
         "capacity": 12,
         "motor_channel": 4,
+        "x_position_mm": 100, "y_position_mm": 250, "pickup_height_mm": 120,
     },
     {
         "slot_code": "A5",
@@ -72,6 +76,7 @@ PRODUCTS = (
         "quantity": 9,
         "capacity": 12,
         "motor_channel": 5,
+        "x_position_mm": 220, "y_position_mm": 250, "pickup_height_mm": 120,
     },
     {
         "slot_code": "A6",
@@ -84,6 +89,7 @@ PRODUCTS = (
         "quantity": 8,
         "capacity": 12,
         "motor_channel": 6,
+        "x_position_mm": 340, "y_position_mm": 250, "pickup_height_mm": 120,
     },
 )
 
@@ -163,7 +169,10 @@ def seed_demo_data() -> None:
                     slot_code=item["slot_code"],
                     slot_number=item["slot_number"],
                     product_id=product.id,
-                motor_channel=item["motor_channel"],
+                    motor_channel=item["motor_channel"],
+                    x_position_mm=item["x_position_mm"],
+                    y_position_mm=item["y_position_mm"],
+                    pickup_height_mm=item["pickup_height_mm"],
                     capacity=item["capacity"],
                     is_active=True,
                 )
@@ -172,6 +181,9 @@ def seed_demo_data() -> None:
             else:
                 slot.product_id = product.id
                 slot.motor_channel = item["motor_channel"]
+                slot.x_position_mm = item["x_position_mm"]
+                slot.y_position_mm = item["y_position_mm"]
+                slot.pickup_height_mm = item["pickup_height_mm"]
                 slot.capacity = item["capacity"]
                 slot.is_active = True
 

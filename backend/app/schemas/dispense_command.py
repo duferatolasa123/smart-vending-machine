@@ -27,7 +27,7 @@ class DispenseCommand(BaseModel):
         frozen=True,
     )
 
-    protocol_version: Literal["1.0"] = "1.0"
+    protocol_version: Literal["1.0", "2.0"] = "2.0"
 
     command_id: str = Field(
         min_length=1,
@@ -55,6 +55,11 @@ class DispenseCommand(BaseModel):
     quantity: int = Field(
         gt=0,
     )
+
+    gantry_profile: Literal["XY_GRAB_RELEASE_V1"] = "XY_GRAB_RELEASE_V1"
+    x_position_mm: int = Field(ge=0, le=2000)
+    y_position_mm: int = Field(ge=0, le=2000)
+    pickup_height_mm: int = Field(ge=0, le=1000)
 
     issued_at: datetime
 

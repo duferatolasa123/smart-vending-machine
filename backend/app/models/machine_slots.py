@@ -62,6 +62,10 @@ class MachineSlot(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "(motor_channel >= 1 AND motor_channel <= 6)",
             name="ck_machine_slots_motor_channel",
         ),
+        CheckConstraint(
+            "x_position_mm >= 0 AND y_position_mm >= 0 AND pickup_height_mm >= 0",
+            name="ck_machine_slots_gantry_coordinates_nonnegative",
+        ),
     )
 
     machine_id: Mapped[uuid.UUID] = mapped_column(
@@ -85,6 +89,11 @@ class MachineSlot(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         Integer,
         nullable=True,
     )
+
+    # Calibrated machine coordinates, in millimetres, for the XY gantry.
+    x_position_mm: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    y_position_mm: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    pickup_height_mm: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     product_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),

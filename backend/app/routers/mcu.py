@@ -97,6 +97,10 @@ def claim_next_dispense_job(
         slot_code=slot.slot_code,
         motor_channel=slot.motor_channel,
         quantity=item.quantity,
+        gantry_profile="XY_GRAB_RELEASE_V1",
+        x_position_mm=slot.x_position_mm,
+        y_position_mm=slot.y_position_mm,
+        pickup_height_mm=slot.pickup_height_mm,
     )
 
 
@@ -131,6 +135,8 @@ def report_dispense_result(
 
     now = result.completed_at or _utc_now()
     delivered = result.status.strip().upper() == "COMPLETED" and result.sensor_confirmed
+    job.sensor_confirmed = result.sensor_confirmed
+    job.sensor_event_id = result.sensor_event_id
     job.completed_at = now
     if delivered:
         inventory = db.scalar(

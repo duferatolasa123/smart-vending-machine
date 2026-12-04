@@ -101,7 +101,10 @@ def create_machine_slot(
         slot_code=slot_data.slot_code.strip(),
         slot_number=slot_data.slot_number,
         product_id=slot_data.product_id,
-            motor_channel=slot_data.motor_channel,
+        motor_channel=slot_data.motor_channel,
+        x_position_mm=slot_data.x_position_mm,
+        y_position_mm=slot_data.y_position_mm,
+        pickup_height_mm=slot_data.pickup_height_mm,
         capacity=slot_data.capacity,
         is_active=slot_data.is_active,
     )
@@ -163,6 +166,10 @@ def update_machine_slot(
         slot.product_id = product_id
     if "motor_channel" in update_data:
         slot.motor_channel = update_data["motor_channel"]
+
+    for field in ("x_position_mm", "y_position_mm", "pickup_height_mm"):
+        if field in update_data:
+            setattr(slot, field, update_data[field])
 
     if "capacity" in update_data:
         slot.capacity = update_data["capacity"]

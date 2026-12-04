@@ -27,18 +27,42 @@ The bridge uses these existing backend endpoints:
 
 Send the machine token in the `X-Machine-Token` header. Store it only on the Pi, never in the frontend or Arduino firmware repository.
 
+## XY gantry dispense contract
+
+Each `machine_slots` row now stores the calibrated pickup position in
+millimetres: `x_position_mm`, `y_position_mm`, and `pickup_height_mm`. The
+demo seed maps the six products to a 3-column by 2-row shelf. These values are
+machine calibration data, not customer input; adjust them after homing and
+testing the real frame.
+
+The backend's `GET .../dispense/next` response uses protocol version `2.0` and
+includes `gantry_profile=XY_GRAB_RELEASE_V1` plus the slot coordinates. The Pi
+must execute this sequence:
+
+1. Home X and Y and verify both limit switches.
+2. Move the belt/pulley carriage to `(x_position_mm, y_position_mm)`.
+3. Lower the grabber to `pickup_height_mm`, close it, and verify the grip.
+4. Raise the grabber, move to the customer pickup tray, lower, open the grabber,
+   and retract to the safe position.
+5. Wait for the delivery sensor. Only then report `COMPLETED` with
+   `sensor_confirmed=true`.
+
+The backend will decrement inventory and mark the order complete only after
+that sensor-confirmed result. A timeout, jam, failed homing check, failed grip,
+or missing sensor signal must be reported as `FAILED`.
+
 ## Arduino serial contract
 
 Use a newline-delimited command/response protocol with an idempotent `command_id`. A bridge implementation should send a command equivalent to:
 
 ```text
-DISPENSE command_id=<id> channel=<motor_channel> quantity=<quantity> timeout=<seconds>
+DISPENSE_V2 command_id=<id> x_mm=<x> y_mm=<y> pickup_z_mm=<z> quantity=<quantity> sensor_timeout=<seconds>
 ```
 
 The Arduino should respond with progress and a final result, for example:
 
 ```text
-STARTED command_id=<id>
+STARTED command_id=<id> profile=XY_GRAB_RELEASE_V1
 COMPLETED command_id=<id> sensor_confirmed=true sensor_event_id=<id>
 ```
 

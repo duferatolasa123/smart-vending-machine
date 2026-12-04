@@ -8,6 +8,8 @@ class CustomerOrderItemStatus(BaseSchema):
     product_name: str
     quantity: int
     dispense_status: str | None
+    sensor_confirmed: bool | None
+    sensor_event_id: str | None
 
 
 class CustomerOrderStatusResponse(BaseSchema):

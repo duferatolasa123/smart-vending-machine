@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -106,6 +107,14 @@ class DispenseJob(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     completed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
+    )
+
+    sensor_confirmed: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+
+    sensor_event_id: Mapped[str | None] = mapped_column(
+        String(100), nullable=True
     )
 
     order: Mapped["Order"] = relationship("Order")
