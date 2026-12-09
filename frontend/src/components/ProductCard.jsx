@@ -3,6 +3,9 @@ import { Check, Package, Plus } from "lucide-react";
 import { API_BASE_URL } from "../services/api";
 
 function imageUrls(product) {
+  // The bundled product photo is curated for the kiosk and should take
+  // precedence over legacy database paths that may point to mismatched images.
+  if (product.kioskImage) return [product.kioskImage];
   if (!product.image_path) return product.kioskImage ? [product.kioskImage] : [];
   const databaseImage = /^https?:\/\//i.test(product.image_path)
     ? product.image_path

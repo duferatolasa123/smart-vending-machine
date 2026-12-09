@@ -26,6 +26,14 @@ function productProfile(productName) {
   }) || null;
 }
 
+function bundledImage(profile) {
+  return productAssetUrls[`../assets/products/${profile.asset}.png`]
+    || productAssetUrls[`../assets/products/${profile.asset}.jpg`]
+    || productAssetUrls[`../assets/products/${profile.asset}.jpeg`]
+    || productAssetUrls[`../assets/products/${profile.asset}.webp`]
+    || "";
+}
+
 export function toKioskProduct(product) {
   const profile = productProfile(product.name);
   if (!profile) return null;
@@ -35,11 +43,7 @@ export function toKioskProduct(product) {
     // supplies only kiosk presentation and the bundled photo.
     name: product.name,
     price: product.price,
-    kioskImage: productAssetUrls[`../assets/products/${profile.asset}.png`]
-      || productAssetUrls[`../assets/products/${profile.asset}.jpg`]
-      || productAssetUrls[`../assets/products/${profile.asset}.jpeg`]
-      || productAssetUrls[`../assets/products/${profile.asset}.webp`]
-      || "",
+    kioskImage: bundledImage(profile),
     kioskColor: profile.color,
     kioskOrder: products.indexOf(profile),
   };
