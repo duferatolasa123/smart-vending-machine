@@ -1,10 +1,10 @@
 const products = [
-  { key: "water", name: "Water 1 L", price: 60, asset: "water-1l", color: "water" },
-  { key: "mirinda", name: "Mirinda", price: 80, asset: "mirinda", color: "mirinda" },
-  { key: "cocacola", name: "Coca-Cola", price: 80, asset: "cocacola", color: "cola" },
-  { key: "chips", name: "Chips", price: 40, asset: "sunchips", color: "chips" },
-  { key: "chocolate", name: "Chocolate", price: 60, asset: "chocolate", color: "chocolate" },
-  { key: "cappuccino", name: "Cappuccino", price: 20, asset: "cappuchino", color: "cappuccino" },
+  { slotCode: "A1", key: "water", name: "Water 1 L", price: 60, asset: "water-1l", color: "water" },
+  { slotCode: "A2", key: "mirinda", name: "Mirinda", price: 80, asset: "mirinda", color: "mirinda" },
+  { slotCode: "A3", key: "cocacola", name: "Coca-Cola", price: 80, asset: "cocacola", color: "cola" },
+  { slotCode: "A4", key: "chips", name: "Chips", price: 40, asset: "sunchips", color: "chips" },
+  { slotCode: "A5", key: "chocolate", name: "Chocolate", price: 60, asset: "chocolate", color: "chocolate" },
+  { slotCode: "A6", key: "cappuccino", name: "Cappuccino", price: 20, asset: "cappuchino", color: "cappuccino" },
 ];
 
 const productAssetUrls = import.meta.glob("../assets/products/*.{png,jpg,jpeg,webp}", {
@@ -26,6 +26,11 @@ function productProfile(productName) {
   }) || null;
 }
 
+function profileForProduct(product) {
+  const slotProfile = products.find(profile => profile.slotCode === product.slot_code);
+  return slotProfile || productProfile(product.name);
+}
+
 function bundledImage(profile) {
   return productAssetUrls[`../assets/products/${profile.asset}.png`]
     || productAssetUrls[`../assets/products/${profile.asset}.jpg`]
@@ -35,7 +40,7 @@ function bundledImage(profile) {
 }
 
 export function toKioskProduct(product) {
-  const profile = productProfile(product.name);
+  const profile = profileForProduct(product);
   if (!profile) return null;
   return {
     ...product,
