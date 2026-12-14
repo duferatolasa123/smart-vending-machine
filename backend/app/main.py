@@ -13,6 +13,7 @@ from app.routers.inventory_movements import (
 )
 from app.routers.machine_admin import router as machine_admin_router
 from app.routers.mcu import router as mcu_router
+from app.routers.machine_sales import router as machine_sales_router
 from app.routers.machine_slots import router as machine_slots_router
 from app.routers.machines import router as machines_router
 from app.routers.orders import router as orders_router
@@ -56,6 +57,7 @@ app.include_router(inventory_router)
 app.include_router(inventory_movements_router)
 app.include_router(machine_admin_router)
 app.include_router(mcu_router)
+app.include_router(machine_sales_router)
 app.include_router(payments_router)
 app.include_router(store_router)
 

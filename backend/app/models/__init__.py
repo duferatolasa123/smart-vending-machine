@@ -16,6 +16,7 @@ from app.models.payments import Payment
 from app.models.dispense_jobs import DispenseJob
 from app.models.machine_events import MachineEvent
 from app.models.audit_logs import AuditLog
+from app.models.machine_sale_listings import MachineSaleListing
 
 
 __all__ = [
@@ -37,4 +38,5 @@ __all__ = [
     "DispenseJob",
     "MachineEvent",
     "AuditLog",
+    "MachineSaleListing",
 ]

@@ -17,6 +17,7 @@ import AboutPage from "./pages/AboutPage";
 import ContactPage from "./pages/ContactPage";
 import LocationsPage from "./pages/LocationsPage";
 import MachineSalesPage from "./pages/MachineSalesPage";
+import MachineSalesAdminPage from "./pages/MachineSalesAdminPage";
 
 export default function App() {
   const { itemCount, machine } = useCart();
@@ -74,6 +75,7 @@ export default function App() {
       <Route path="/owner/activate" element={<OwnerActivationPage/>}/>
       <Route path="/owner" element={<OwnerDashboardPage/>}/>
       <Route path="/company" element={<CompanyDashboardPage/>}/>
+      <Route path="/company/machine-sales" element={<MachineSalesAdminPage/>}/>
       <Route path="/machine-admin" element={<MachineAdminDashboardPage/>}/>
       <Route path="/about" element={<AboutPage/>}/>
       <Route path="/contact" element={<ContactPage/>}/>

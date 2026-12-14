@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Activity, LogOut, RefreshCw, ShieldCheck } from "lucide-react";
+import { Activity, LogOut, RefreshCw, ShieldCheck, Tag } from "lucide-react";
+import { Link } from "react-router-dom";
 import { apiRequest } from "../services/api";
 
 const COMPANY_TOKEN_KEY = "smartvend-company-token";
@@ -63,7 +64,7 @@ export default function CompanyDashboardPage() {
   </section>;
 
   return <section className="page admin-page">
-    <div className="admin-heading"><div><span className="eyebrow">COMPANY STATUS</span><h1>Machine <em>health.</em></h1><p>Technical visibility only. Sold machines remain owner-controlled.</p></div><div><button className="header-home" onClick={() => loadStatus()} aria-label="Refresh"><RefreshCw size={18}/></button><button className="header-home" onClick={logout} aria-label="Sign out"><LogOut size={18}/></button></div></div>
+    <div className="admin-heading"><div><span className="eyebrow">COMPANY STATUS</span><h1>Machine <em>health.</em></h1><p>Technical visibility only. Sold machines remain owner-controlled.</p></div><div className="company-actions"><Link className="secondary-touch-button" to="/company/machine-sales"><Tag size={16}/> MACHINE SALES</Link><button className="header-home" onClick={() => loadStatus()} aria-label="Refresh"><RefreshCw size={18}/></button><button className="header-home" onClick={logout} aria-label="Sign out"><LogOut size={18}/></button></div></div>
     {error && <p className="payment-error" role="alert">{error}</p>}
     <div className="admin-grid">
       {machines.map(machine => <article className="admin-stat" key={machine.id}><span className="stat-icon"><Activity size={20}/></span><small>{machine.machine_code}</small><strong>{machine.name}</strong><span>{machine.status} · {machine.lifecycle_status}</span><small>Firmware: {machine.firmware_version || "Unknown"}</small><small>Last seen: {machine.last_seen_at ? new Date(machine.last_seen_at).toLocaleString() : "Never"}</small></article>)}

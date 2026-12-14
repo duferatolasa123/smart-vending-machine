@@ -1,15 +1,15 @@
 import compactMachineImage from "../assets/machines/smartvend-compact.svg";
 import proMachineImage from "../assets/machines/smartvend-pro.svg";
 
-// Replace the quotation labels and specification values with the approved sales sheet.
+// The backend sale-listing API can replace this fallback catalog after deployment.
 export const machineCatalog = [
   {
     id: "smartvend-compact",
     name: "SMARTVEND Compact",
     image: compactMachineImage,
-    price: "Price on request",
+    price: "ETB 50,000",
     description: "A compact cashless vending machine for offices, campuses, shops, and focused retail spaces.",
-    details: ["Cashless checkout ready", "Custom product layout", "Remote machine monitoring"],
+    details: ["Cashless checkout ready", "Configurable product layout", "Remote machine monitoring", "Arduino-compatible dispense control", "Company setup and quotation support"],
   },
   {
     id: "smartvend-pro",
