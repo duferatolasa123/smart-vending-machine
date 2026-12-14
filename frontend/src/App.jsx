@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, ShoppingBag, Store } from "lucide-react";
+import { ArrowLeft, Info, Mail, MapPin, ShoppingBag, Store } from "lucide-react";
 import { useCart } from "./context/CartContext";
 import WelcomePage from "./pages/WelcomePage";
 import StorePage from "./pages/StorePage";
@@ -13,12 +13,16 @@ import OwnerActivationPage from "./pages/OwnerActivationPage";
 import OwnerDashboardPage from "./pages/OwnerDashboardPage";
 import CompanyDashboardPage from "./pages/CompanyDashboardPage";
 import MachineAdminDashboardPage from "./pages/MachineAdminDashboardPage";
+import AboutPage from "./pages/AboutPage";
+import ContactPage from "./pages/ContactPage";
+import LocationsPage from "./pages/LocationsPage";
 
 export default function App() {
   const { itemCount, machine } = useCart();
   const location = useLocation();
   const navigate = useNavigate();
   const isCustomerFlow = ["/shop", "/checkout"].includes(location.pathname);
+  const isPublicInfoPage = ["/about", "/contact", "/locations"].includes(location.pathname);
 
   useEffect(() => {
     if (!isCustomerFlow) return undefined;
@@ -49,6 +53,11 @@ export default function App() {
     <header className="kiosk-topbar">
       <Link className="brand" to="/"><span className="brand-mark"><Store size={22}/></span><span>SMART<span className="brand-accent">VEND</span></span></Link>
       <div className="kiosk-header-right">
+        {isPublicInfoPage && <nav className="public-info-nav" aria-label="Company information">
+          <Link to="/about"><Info size={15}/> About</Link>
+          <Link to="/locations"><MapPin size={15}/> Locations</Link>
+          <Link to="/contact"><Mail size={15}/> Contact</Link>
+        </nav>}
         {machine && <span className={`machine-status ${machine.status === "online" ? "online" : "offline"}`}><i/>{machine.status === "online" ? "Machine online" : "Machine unavailable"}</span>}
         {location.pathname === "/shop" && <button className="header-cart" onClick={() => navigate("/checkout")}><ShoppingBag size={19}/><span>Cart</span><b>{itemCount}</b></button>}
         {["/shop", "/checkout"].includes(location.pathname) && <button className="header-home" onClick={() => navigate("/")} aria-label="Back to welcome"><ArrowLeft size={20}/></button>}
@@ -64,6 +73,9 @@ export default function App() {
       <Route path="/owner" element={<OwnerDashboardPage/>}/>
       <Route path="/company" element={<CompanyDashboardPage/>}/>
       <Route path="/machine-admin" element={<MachineAdminDashboardPage/>}/>
+      <Route path="/about" element={<AboutPage/>}/>
+      <Route path="/contact" element={<ContactPage/>}/>
+      <Route path="/locations" element={<LocationsPage/>}/>
       <Route path="/order/:orderId" element={<OrderProgressPage/>}/>
       <Route path="*" element={<NotFoundPage/>}/>
     </Routes></main>
