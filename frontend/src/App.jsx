@@ -26,6 +26,19 @@ function isKioskPath(pathname) {
     || pathname.startsWith("/order/");
 }
 
+function readActiveOrder() {
+  try {
+    return JSON.parse(sessionStorage.getItem("smartvend-active-order") || "null");
+  } catch {
+    return null;
+  }
+}
+
+function isTransactionPath(pathname) {
+  return ["/checkout", "/payment", "/payment/result"].includes(pathname)
+    || pathname.startsWith("/order/");
+}
+
 export default function App() {
   const { itemCount, machine } = useCart();
   const location = useLocation();
@@ -33,6 +46,18 @@ export default function App() {
   const isCustomerFlow = ["/shop", "/checkout"].includes(location.pathname);
   const isPublicInfoPage = ["/", "/about", "/contact", "/locations", "/machines"].includes(location.pathname);
   const kioskLocked = KIOSK_MODE && !isKioskPath(location.pathname);
+  const activeOrder = readActiveOrder();
+  const checkoutStarted = sessionStorage.getItem("smartvend-checkout-started") === "true";
+  const transactionLock = Boolean(activeOrder?.orderId)
+    || (checkoutStarted && itemCount > 0)
+    || (location.pathname === "/checkout" && itemCount > 0)
+    || location.pathname === "/payment"
+    || location.pathname === "/payment/result"
+    || location.pathname.startsWith("/order/");
+  const transactionTarget = activeOrder?.checkoutUrl
+    ? `/payment?orderId=${encodeURIComponent(activeOrder.orderId)}`
+    : "/checkout";
+  const transactionLocked = transactionLock && !isTransactionPath(location.pathname);
 
   useEffect(() => {
     if (!isCustomerFlow) return undefined;
@@ -61,20 +86,20 @@ export default function App() {
 
   return <div className="app-shell kiosk-shell">
     <header className="kiosk-topbar">
-      <Link className="brand" to="/"><span className="brand-mark"><Store size={22}/></span><span>SMART<span className="brand-accent">VEND</span></span></Link>
+      <Link className="brand" to={transactionLock ? transactionTarget : "/"}><span className="brand-mark"><Store size={22}/></span><span>SMART<span className="brand-accent">VEND</span></span></Link>
       <div className="kiosk-header-right">
-        {isPublicInfoPage && !KIOSK_MODE && <nav className="public-info-nav" aria-label="Company information">
+        {isPublicInfoPage && !KIOSK_MODE && !transactionLock && <nav className="public-info-nav" aria-label="Company information">
           <Link to="/about"><Info size={15}/> About</Link>
           <Link to="/machines"><Tag size={15}/> Machines</Link>
           <Link to="/locations"><MapPin size={15}/> Locations</Link>
           <Link to="/contact"><Mail size={15}/> Contact</Link>
         </nav>}
         {machine && <span className={`machine-status ${machine.status === "online" ? "online" : "offline"}`}><i/>{machine.status === "online" ? "Machine online" : "Machine unavailable"}</span>}
-        {location.pathname === "/shop" && <button className="header-cart" onClick={() => navigate("/checkout")}><ShoppingBag size={19}/><span>Cart</span><b>{itemCount}</b></button>}
-        {["/shop", "/checkout"].includes(location.pathname) && <button className="header-home" onClick={() => navigate("/")} aria-label="Back to welcome"><ArrowLeft size={20}/></button>}
+        {location.pathname === "/shop" && <button className="header-cart" onClick={() => { sessionStorage.setItem("smartvend-checkout-started", "true"); navigate("/checkout"); }}><ShoppingBag size={19}/><span>Cart</span><b>{itemCount}</b></button>}
+        {location.pathname === "/shop" && !transactionLock && <button className="header-home" onClick={() => navigate("/")} aria-label="Back to welcome"><ArrowLeft size={20}/></button>}
       </div>
     </header>
-    <main className="kiosk-main">{kioskLocked ? <Navigate to="/" replace /> : <Routes>
+    <main className="kiosk-main">{kioskLocked ? <Navigate to="/" replace /> : transactionLocked ? <Navigate to={transactionTarget} replace /> : <Routes>
       <Route path="/" element={<WelcomePage/>}/>
       <Route path="/shop" element={<StorePage/>}/>
       <Route path="/checkout" element={<CheckoutPage/>}/>

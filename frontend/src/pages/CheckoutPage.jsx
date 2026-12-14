@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, LockKeyhole, Minus, Plus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
@@ -32,6 +32,12 @@ export default function CheckoutPage() {
   const displayedTotal = activeOrder ? Number(activeOrder.total) : total;
   const displayedCount = activeOrder?.itemCount ?? items.reduce((sum, item) => sum + item.quantity, 0);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (items.length > 0 || activeOrderId) {
+      sessionStorage.setItem("smartvend-checkout-started", "true");
+    }
+  }, [items.length, activeOrderId]);
 
   async function beginPayment(event) {
     event.preventDefault();

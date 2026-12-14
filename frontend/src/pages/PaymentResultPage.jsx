@@ -41,6 +41,6 @@ export default function PaymentResultPage() {
     <h1>{title}</h1>
     <p aria-live="polite">{message}</p>
     {orderId && <div className="result-reference"><small>ORDER</small><b>{orderId}</b></div>}
-    <Link to="/" className="secondary-touch-button">Return</Link>
+    {orderId && <Link to={`/order/${encodeURIComponent(orderId)}`} className="secondary-touch-button">CONTINUE TO ORDER STATUS</Link>}
   </div></div>;
 }

@@ -61,6 +61,6 @@ export default function StorePage() {
     {!loading && catalogError && <div className="catalogue-message"><strong>{catalogError}</strong><Link to="/" className="secondary-touch-button">Back</Link></div>}
     {!loading && !catalogError && products.length > 0 && <div className="kiosk-product-grid">{products.map(product => <ProductCard key={`${product.product_id}-${product.machine_slot_id}`} product={product} onAdd={addItem}/>)}</div>}
     {!loading && !catalogError && products.length === 0 && <div className="catalogue-message"><strong>No products available</strong></div>}
-    {itemCount > 0 && <Link className="cart-dock kiosk-cart-dock" to="/checkout"><span className="cart-dock-icon"><ShoppingBag size={21}/><i>{itemCount}</i></span><strong>ETB {total.toFixed(0)}</strong><span className="cart-dock-action">VIEW CART <ArrowRight size={17}/></span></Link>}
+    {itemCount > 0 && <Link className="cart-dock kiosk-cart-dock" to="/checkout" onClick={() => sessionStorage.setItem("smartvend-checkout-started", "true")}><span className="cart-dock-icon"><ShoppingBag size={21}/><i>{itemCount}</i></span><strong>ETB {total.toFixed(0)}</strong><span className="cart-dock-action">VIEW CART <ArrowRight size={17}/></span></Link>}
   </section>;
 }
