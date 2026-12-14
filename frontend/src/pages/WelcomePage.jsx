@@ -4,6 +4,8 @@ import { useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { apiRequest } from "../services/api";
 
+const CONFIGURED_MACHINE_ID = import.meta.env.VITE_MACHINE_ID || "";
+
 export default function WelcomePage() {
   const navigate = useNavigate();
   const { machine, chooseMachine } = useCart();
@@ -25,10 +27,12 @@ export default function WelcomePage() {
     apiRequest("/api/machines/")
       .then(machines => {
         if (!active) return;
-        const selected = machines.find(item => item.id === machine?.id)
-          || machines.find(item => item.status === "online" && item.is_active)
-          || machines[0]
-          || null;
+        const selected = CONFIGURED_MACHINE_ID
+          ? machines.find(item => item.id === CONFIGURED_MACHINE_ID) || null
+          : machines.find(item => item.id === machine?.id)
+            || machines.find(item => item.status === "online" && item.is_active)
+            || machines[0]
+            || null;
         chooseMachine(selected);
       })
       .catch(() => {})

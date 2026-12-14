@@ -252,6 +252,10 @@ body { background: var(--kiosk-paper); color: var(--kiosk-ink); }
 .support-ticket-meta div { display: grid; gap: 3px; }
 .support-ticket-meta span, .support-ticket-description { color: #716982; font-size: 13px; line-height: 1.5; }
 .support-refund-amount { color: #302a43; }
+.public-info-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.public-info-nav a { display: inline-flex; align-items: center; gap: 5px; padding: 8px 9px; border-radius: 9px; color: #716982; font-size: 11px; font-weight: 750; text-decoration: none; }
+.public-info-nav a:hover { background: #f3edf7; color: #713fbd; }
+.menu-divider { width: 1px; height: 22px; margin: 0 2px; background: #e8dfeb; }
 
 @media (max-width: 720px) { .support-report-fields, .support-ticket-layout { grid-template-columns: 1fr; } }
 

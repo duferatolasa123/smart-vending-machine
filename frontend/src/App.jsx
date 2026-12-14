@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, Info, Mail, MapPin, ShoppingBag, Store, Tag } from "lucide-react";
+import { ArrowLeft, Info, Mail, MapPin, ShoppingBag, Store, Tag, Users, Wrench, Building2 } from "lucide-react";
 import { useCart } from "./context/CartContext";
 import WelcomePage from "./pages/WelcomePage";
 import StorePage from "./pages/StorePage";
@@ -45,7 +45,6 @@ export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const isCustomerFlow = ["/shop", "/checkout"].includes(location.pathname);
-  const isPublicInfoPage = ["/", "/about", "/contact", "/locations", "/machines"].includes(location.pathname);
   const kioskLocked = KIOSK_MODE && !isKioskPath(location.pathname);
   const activeOrder = readActiveOrder();
   const checkoutStarted = sessionStorage.getItem("smartvend-checkout-started") === "true";
@@ -89,11 +88,16 @@ export default function App() {
     <header className="kiosk-topbar">
       <Link className="brand" to={transactionLock ? transactionTarget : "/"}><span className="brand-mark"><Store size={22}/></span><span>SMART<span className="brand-accent">VEND</span></span></Link>
       <div className="kiosk-header-right">
-        {isPublicInfoPage && !KIOSK_MODE && !transactionLock && <nav className="public-info-nav" aria-label="Company information">
+        {!KIOSK_MODE && !transactionLock && <nav className="public-info-nav" aria-label="SMARTVEND website menu">
+          <Link to="/"><Store size={15}/> Home</Link>
           <Link to="/about"><Info size={15}/> About</Link>
           <Link to="/machines"><Tag size={15}/> Machines</Link>
           <Link to="/locations"><MapPin size={15}/> Locations</Link>
           <Link to="/contact"><Mail size={15}/> Contact</Link>
+          <span className="menu-divider" aria-hidden="true" />
+          <Link to="/company"><Building2 size={15}/> Company</Link>
+          <Link to="/owner"><Users size={15}/> Machine owner</Link>
+          <Link to="/machine-admin"><Wrench size={15}/> Machine admin</Link>
         </nav>}
         {machine && <span className={`machine-status ${machine.status === "online" ? "online" : "offline"}`}><i/>{machine.status === "online" ? "Machine online" : "Machine unavailable"}</span>}
         {location.pathname === "/shop" && <button className="header-cart" onClick={() => { sessionStorage.setItem("smartvend-checkout-started", "true"); navigate("/checkout"); }}><ShoppingBag size={19}/><span>Cart</span><b>{itemCount}</b></button>}
