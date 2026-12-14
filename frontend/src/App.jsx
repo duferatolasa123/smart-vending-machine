@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, Info, Mail, MapPin, ShoppingBag, Store, Tag } from "lucide-react";
 import { useCart } from "./context/CartContext";
 import WelcomePage from "./pages/WelcomePage";
@@ -19,12 +19,20 @@ import LocationsPage from "./pages/LocationsPage";
 import MachineSalesPage from "./pages/MachineSalesPage";
 import MachineSalesAdminPage from "./pages/MachineSalesAdminPage";
 
+const KIOSK_MODE = import.meta.env.VITE_KIOSK_MODE === "true";
+
+function isKioskPath(pathname) {
+  return ["/", "/shop", "/checkout", "/payment", "/payment/result"].includes(pathname)
+    || pathname.startsWith("/order/");
+}
+
 export default function App() {
   const { itemCount, machine } = useCart();
   const location = useLocation();
   const navigate = useNavigate();
   const isCustomerFlow = ["/shop", "/checkout"].includes(location.pathname);
   const isPublicInfoPage = ["/", "/about", "/contact", "/locations", "/machines"].includes(location.pathname);
+  const kioskLocked = KIOSK_MODE && !isKioskPath(location.pathname);
 
   useEffect(() => {
     if (!isCustomerFlow) return undefined;
@@ -55,7 +63,7 @@ export default function App() {
     <header className="kiosk-topbar">
       <Link className="brand" to="/"><span className="brand-mark"><Store size={22}/></span><span>SMART<span className="brand-accent">VEND</span></span></Link>
       <div className="kiosk-header-right">
-        {isPublicInfoPage && <nav className="public-info-nav" aria-label="Company information">
+        {isPublicInfoPage && !KIOSK_MODE && <nav className="public-info-nav" aria-label="Company information">
           <Link to="/about"><Info size={15}/> About</Link>
           <Link to="/machines"><Tag size={15}/> Machines</Link>
           <Link to="/locations"><MapPin size={15}/> Locations</Link>
@@ -66,7 +74,7 @@ export default function App() {
         {["/shop", "/checkout"].includes(location.pathname) && <button className="header-home" onClick={() => navigate("/")} aria-label="Back to welcome"><ArrowLeft size={20}/></button>}
       </div>
     </header>
-    <main className="kiosk-main"><Routes>
+    <main className="kiosk-main">{kioskLocked ? <Navigate to="/" replace /> : <Routes>
       <Route path="/" element={<WelcomePage/>}/>
       <Route path="/shop" element={<StorePage/>}/>
       <Route path="/checkout" element={<CheckoutPage/>}/>
@@ -83,7 +91,7 @@ export default function App() {
       <Route path="/machines" element={<MachineSalesPage/>}/>
       <Route path="/order/:orderId" element={<OrderProgressPage/>}/>
       <Route path="*" element={<NotFoundPage/>}/>
-    </Routes></main>
+    </Routes>}</main>
     <footer className="kiosk-footer"><span>SMARTVEND · CASHLESS PICKUP</span><span>{machine?.machine_code || "Vending machine"} · Secure Chapa checkout</span></footer>
   </div>;
 }

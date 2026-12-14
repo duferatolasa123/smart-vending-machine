@@ -60,6 +60,10 @@ class Order(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         String(255), nullable=True, index=True,
     )
 
+    order_type: Mapped[str] = mapped_column(
+        String(30), default="PRODUCT", nullable=False,
+    )
+
     status: Mapped[str] = mapped_column(
         String(30),
         default="PENDING_PAYMENT",

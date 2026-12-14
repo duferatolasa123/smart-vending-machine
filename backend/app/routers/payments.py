@@ -108,22 +108,23 @@ def _reconcile_payment(
         paid_order = db.get(Order, order_id)
         if paid_order is None:
             raise HTTPException(status_code=409, detail="Paid order was not found.")
-        try:
-            activation = activate_paid_machine_ownership(db, paid_order)
-            owner_activation_token = activation.activation_token
-            if owner_activation_token:
-                email_sent = send_owner_activation_email(
-                    recipient_email=paid_order.customer_email or "",
-                    recipient_name=paid_order.customer_name or "Machine owner",
-                    activation_token=owner_activation_token,
-                )
-                if email_sent:
-                    owner_activation_token = None
-            db.commit()
-        except (OwnershipActivationError, OwnerActivationEmailError) as exc:
-            db.rollback()
-            response_status = 503 if isinstance(exc, OwnerActivationEmailError) else 409
-            raise HTTPException(status_code=response_status, detail=str(exc)) from exc
+        if paid_order.order_type == "MACHINE_SALE":
+            try:
+                activation = activate_paid_machine_ownership(db, paid_order)
+                owner_activation_token = activation.activation_token
+                if owner_activation_token:
+                    email_sent = send_owner_activation_email(
+                        recipient_email=paid_order.customer_email or "",
+                        recipient_name=paid_order.customer_name or "Machine owner",
+                        activation_token=owner_activation_token,
+                    )
+                    if email_sent:
+                        owner_activation_token = None
+                db.commit()
+            except (OwnershipActivationError, OwnerActivationEmailError) as exc:
+                db.rollback()
+                response_status = 503 if isinstance(exc, OwnerActivationEmailError) else 409
+                raise HTTPException(status_code=response_status, detail=str(exc)) from exc
 
     return PaymentStatusResponse(
         order_id=payment_order_id(db, merchant_order_id),
