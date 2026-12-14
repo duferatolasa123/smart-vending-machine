@@ -18,6 +18,7 @@ import ContactPage from "./pages/ContactPage";
 import LocationsPage from "./pages/LocationsPage";
 import MachineSalesPage from "./pages/MachineSalesPage";
 import MachineSalesAdminPage from "./pages/MachineSalesAdminPage";
+import SupportTicketsPage from "./pages/SupportTicketsPage";
 
 const KIOSK_MODE = import.meta.env.VITE_KIOSK_MODE === "true";
 
@@ -109,6 +110,7 @@ export default function App() {
       <Route path="/owner" element={<OwnerDashboardPage/>}/>
       <Route path="/company" element={<CompanyDashboardPage/>}/>
       <Route path="/company/machine-sales" element={<MachineSalesAdminPage/>}/>
+      <Route path="/company/support" element={<SupportTicketsPage/>}/>
       <Route path="/machine-admin" element={<MachineAdminDashboardPage/>}/>
       <Route path="/about" element={<AboutPage/>}/>
       <Route path="/contact" element={<ContactPage/>}/>

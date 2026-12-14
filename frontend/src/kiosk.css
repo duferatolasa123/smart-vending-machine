@@ -233,6 +233,28 @@ body { background: var(--kiosk-paper); color: var(--kiosk-ink); }
 .payment-minimal .check-payment-button { min-height: 54px; border: 0; border-radius: 13px; background: #ff705e; color: white; font-size: 11px; }
 .payment-minimal .payment-error { text-align: center; }
 
+.support-report-form { width: min(100%, 580px); margin-top: 20px; padding: 18px; border: 1px solid #ffffff2b; border-radius: 16px; background: #ffffff12; text-align: left; }
+.support-report-form h2 { margin: 0 0 6px; color: white; font-size: 20px; }
+.support-report-form p { margin: 0 0 14px; color: #f4edf7; font-size: 13px; line-height: 1.5; }
+.support-report-form label, .support-ticket-editor label { display: grid; gap: 6px; margin-top: 12px; color: #716982; font-size: 12px; font-weight: 750; }
+.support-report-form label { color: #f4edf7; }
+.support-report-form input, .support-report-form select, .support-report-form textarea, .support-ticket-editor input, .support-ticket-editor select, .support-ticket-editor textarea { width: 100%; padding: 11px 12px; border: 1px solid #e7deeb; border-radius: 10px; background: white; color: #302a43; font: inherit; }
+.support-report-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.support-confirmation { display: flex; gap: 8px; align-items: center; margin-top: 16px; padding: 13px; border-radius: 12px; background: #e4f7ed; color: #176b45; font-size: 13px; line-height: 1.45; }
+.support-ticket-layout { display: grid; grid-template-columns: minmax(230px, .8fr) minmax(320px, 1.2fr); gap: 16px; }
+.support-ticket-list { display: grid; gap: 8px; align-content: start; }
+.support-ticket-row { display: grid; gap: 4px; padding: 14px; border: 1px solid #eee7f1; border-radius: 12px; background: white; color: #302a43; text-align: left; cursor: pointer; }
+.support-ticket-row.selected { border-color: #713fbd; box-shadow: 0 0 0 2px #713fbd22; }
+.support-ticket-row span { color: #713fbd; font-size: 11px; font-weight: 800; }
+.support-ticket-row small { color: #877c8d; }
+.support-ticket-editor { padding: 20px; border: 1px solid #eee7f1; border-radius: 16px; background: white; }
+.support-ticket-meta { display: flex; gap: 10px; align-items: center; color: #713fbd; }
+.support-ticket-meta div { display: grid; gap: 3px; }
+.support-ticket-meta span, .support-ticket-description { color: #716982; font-size: 13px; line-height: 1.5; }
+.support-refund-amount { color: #302a43; }
+
+@media (max-width: 720px) { .support-report-fields, .support-ticket-layout { grid-template-columns: 1fr; } }
+
 @media (max-width: 720px) {
   .checkout-minimal .cart-line { grid-template-columns: 46px minmax(70px, 1fr) 88px; gap: 8px; }
   .checkout-minimal .cart-line-image { width: 44px; height: 44px; }

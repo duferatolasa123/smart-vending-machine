@@ -21,6 +21,7 @@ from app.routers.owner import router as owner_router
 from app.routers.payments import router as payments_router
 from app.routers.products import router as products_router
 from app.routers.store import router as store_router
+from app.routers.support import router as support_router
 
 app = FastAPI(
     title=settings.app_name,
@@ -60,6 +61,7 @@ app.include_router(mcu_router)
 app.include_router(machine_sales_router)
 app.include_router(payments_router)
 app.include_router(store_router)
+app.include_router(support_router)
 
 
 @app.get("/")
