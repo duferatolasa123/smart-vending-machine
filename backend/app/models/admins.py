@@ -35,6 +35,18 @@ class Admin(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
     )
 
+    activation_token_hash: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, unique=True, index=True,
+    )
+
+    activation_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True,
+    )
+
+    password_set_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True,
+    )
+
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         default=True,

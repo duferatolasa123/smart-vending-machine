@@ -17,6 +17,8 @@ from app.database import Base
 from app.models.common import UUIDPrimaryKeyMixin, TimestampMixin
 
 if TYPE_CHECKING:
+    from app.models.machine_admin_assignments import MachineAdminAssignment
+    from app.models.machine_ownerships import MachineOwnership
     from app.models.machine_slots import MachineSlot
 
 class Machine(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -52,9 +54,19 @@ class Machine(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=True,
     )
 
+    machine_token_hash: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, unique=True, index=True,
+    )
+
     status: Mapped[str] = mapped_column(
         String(30),
         default="offline",
+        nullable=False,
+    )
+
+    lifecycle_status: Mapped[str] = mapped_column(
+        String(30),
+        default="PREPARING",
         nullable=False,
     )
 
@@ -76,6 +88,22 @@ class Machine(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     slots: Mapped[list["MachineSlot"]] = relationship(
         "MachineSlot",
+        back_populates="machine",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+    ownerships: Mapped[list["MachineOwnership"]] = relationship(
+        "MachineOwnership",
+        foreign_keys="MachineOwnership.machine_id",
+        back_populates="machine",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+    admin_assignments: Mapped[list["MachineAdminAssignment"]] = relationship(
+        "MachineAdminAssignment",
+        foreign_keys="MachineAdminAssignment.machine_id",
         back_populates="machine",
         cascade="all, delete-orphan",
         passive_deletes=True,

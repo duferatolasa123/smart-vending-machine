@@ -1,0 +1,706 @@
+from datetime import datetime, timezone
+from decimal import Decimal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, selectinload
+
+from app.database import get_db
+from app.models.admins import Admin
+from app.models.inventory import Inventory
+from app.models.inventory_movements import InventoryMovement
+from app.models.machine_admin_assignments import MachineAdminAssignment
+from app.models.machine_products import MachineProduct
+from app.models.machine_slots import MachineSlot
+from app.models.machines import Machine
+from app.models.machine_ownerships import MachineOwnership
+from app.models.orders import Order
+from app.models.products import Product
+from app.schemas.machine_slot import MachineSlotResponse
+from app.schemas.inventory import InventoryAdjustment, InventoryResponse
+from app.schemas.order import OrderResponse
+from app.schemas.owner import (
+    OwnerCatalogProductResponse,
+    OwnerCatalogProductUpdate,
+    OwnerMachineStatusResponse,
+    OwnerSalesSummaryResponse,
+    MachineAdminAssignmentResponse,
+    MachineAdminInviteRequest,
+    OwnerTransferRequest,
+    OwnerTransferResponse,
+)
+from app.security.dependencies import (
+    get_current_admin,
+    require_roles,
+    require_machine_owner,
+    require_machine_operator,
+    require_machine_viewer,
+)
+from app.services.ownership_activation_service import (
+    OwnershipActivationError,
+    provision_activation_account,
+    transfer_machine_ownership,
+)
+from app.services.owner_activation_email_service import (
+    OwnerActivationEmailError,
+    send_owner_activation_email,
+)
+
+
+router = APIRouter(
+    prefix="/api/owner",
+    tags=["Owner Machine Access"],
+)
+
+
+@router.get(
+    "/machines",
+    response_model=list[OwnerMachineStatusResponse],
+)
+def list_owned_machines(
+    current_owner: Admin = Depends(require_roles("MACHINE_OWNER")),
+    db: Session = Depends(get_db),
+) -> list[OwnerMachineStatusResponse]:
+    """List only machines with active ownership for the current owner."""
+
+    machines = db.scalars(
+        select(Machine)
+        .join(MachineOwnership, MachineOwnership.machine_id == Machine.id)
+        .where(
+            MachineOwnership.owner_admin_id == current_owner.id,
+            MachineOwnership.status == "ACTIVE",
+        )
+        .order_by(Machine.name.asc())
+    ).all()
+
+    return [OwnerMachineStatusResponse.model_validate(machine) for machine in machines]
+
+ALLOWED_MACHINE_ADMIN_PERMISSIONS = {
+    "machine:read",
+    "catalog:read",
+    "catalog:write",
+    "inventory:read",
+    "inventory:write",
+    "orders:read",
+}
+
+
+def _assignment_response(
+    assignment: MachineAdminAssignment,
+    activation_token: str | None = None,
+) -> MachineAdminAssignmentResponse:
+    return MachineAdminAssignmentResponse(
+        id=assignment.id,
+        machine_id=assignment.machine_id,
+        admin_id=assignment.admin_id,
+        admin_full_name=assignment.admin.full_name,
+        admin_email=assignment.admin.email,
+        status=assignment.status,
+        permissions=assignment.permissions,
+        invited_at=assignment.invited_at,
+        accepted_at=assignment.accepted_at,
+        revoked_at=assignment.revoked_at,
+        activation_token=activation_token,
+        created_at=assignment.created_at,
+        updated_at=assignment.updated_at,
+    )
+
+
+@router.get(
+    "/machines/{machine_id}",
+    response_model=OwnerMachineStatusResponse,
+)
+def get_owned_machine_status(
+    machine: Machine = Depends(require_machine_viewer("machine:read")),
+) -> OwnerMachineStatusResponse:
+    """Return status only for an owned or explicitly assigned machine."""
+
+    return OwnerMachineStatusResponse.model_validate(machine)
+
+
+@router.get(
+    "/machines/{machine_id}/slots",
+    response_model=list[MachineSlotResponse],
+)
+def get_owned_machine_slots(
+    machine_id: UUID,
+    db: Session = Depends(get_db),
+    machine: Machine = Depends(require_machine_viewer("machine:read")),
+) -> list[MachineSlotResponse]:
+    """Return active slot configuration for an accessible machine."""
+
+    slots = db.scalars(
+        select(MachineSlot)
+        .where(
+            MachineSlot.machine_id == machine.id,
+            MachineSlot.is_active.is_(True),
+        )
+        .order_by(MachineSlot.slot_number)
+    ).all()
+
+    return [MachineSlotResponse.model_validate(slot) for slot in slots]
+
+
+@router.get(
+    "/machines/{machine_id}/catalog",
+    response_model=list[OwnerCatalogProductResponse],
+)
+def get_owned_machine_catalog(
+    machine: Machine = Depends(require_machine_viewer("machine:read")),
+    db: Session = Depends(get_db),
+) -> list[OwnerCatalogProductResponse]:
+    """Return the machine-specific catalog and prices."""
+
+    rows = db.execute(
+        select(MachineProduct, Product)
+        .join(Product, Product.id == MachineProduct.product_id)
+        .where(MachineProduct.machine_id == machine.id)
+        .order_by(Product.name.asc())
+    ).all()
+
+    return [
+        OwnerCatalogProductResponse(
+            machine_id=machine.id,
+            product_id=machine_product.product_id,
+            name=product.name,
+            sku=product.sku,
+            description=product.description,
+            price=machine_product.price,
+            image_path=product.image_path,
+            is_active=machine_product.is_active and product.is_active,
+            created_at=machine_product.created_at,
+            updated_at=machine_product.updated_at,
+        )
+        for machine_product, product in rows
+    ]
+
+
+@router.patch(
+    "/machines/{machine_id}/catalog/{product_id}",
+    response_model=OwnerCatalogProductResponse,
+)
+def update_owned_machine_catalog_product(
+    machine_id: UUID,
+    product_id: UUID,
+    update_data: OwnerCatalogProductUpdate,
+    machine: Machine = Depends(require_machine_operator("catalog:write")),
+    db: Session = Depends(get_db),
+) -> OwnerCatalogProductResponse:
+    """Update price or availability for a product on an owned machine."""
+
+    machine_product = db.scalar(
+        select(MachineProduct).where(
+            MachineProduct.machine_id == machine.id,
+            MachineProduct.product_id == product_id,
+        )
+    )
+    product = db.get(Product, product_id)
+
+    if machine_product is None or product is None:
+        raise HTTPException(status_code=404, detail="Machine product not found.")
+
+    update_values = update_data.model_dump(exclude_unset=True)
+    if "price" in update_values:
+        machine_product.price = update_values["price"]
+    if "is_active" in update_values:
+        machine_product.is_active = update_values["is_active"]
+
+    db.commit()
+    db.refresh(machine_product)
+
+    return OwnerCatalogProductResponse(
+        machine_id=machine.id,
+        product_id=machine_product.product_id,
+        name=product.name,
+        sku=product.sku,
+        description=product.description,
+        price=machine_product.price,
+        image_path=product.image_path,
+        is_active=machine_product.is_active and product.is_active,
+        created_at=machine_product.created_at,
+        updated_at=machine_product.updated_at,
+    )
+
+
+@router.get(
+    "/machines/{machine_id}/inventory",
+    response_model=list[InventoryResponse],
+)
+def get_owned_machine_inventory(
+    machine: Machine = Depends(require_machine_operator("inventory:read")),
+    db: Session = Depends(get_db),
+) -> list[InventoryResponse]:
+    """Return inventory records for slots on an owned machine."""
+
+    records = db.scalars(
+        select(Inventory)
+        .join(MachineSlot, MachineSlot.id == Inventory.machine_slot_id)
+        .where(MachineSlot.machine_id == machine.id)
+        .order_by(MachineSlot.slot_number)
+    ).all()
+
+    return [InventoryResponse.model_validate(record) for record in records]
+
+
+@router.post(
+    "/machines/{machine_id}/slots/{slot_id}/inventory/initialize",
+    response_model=InventoryResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def initialize_owned_machine_inventory(
+    machine_id: UUID,
+    slot_id: UUID,
+    machine: Machine = Depends(require_machine_operator("inventory:write")),
+    db: Session = Depends(get_db),
+) -> InventoryResponse:
+    """Initialize inventory only for an active slot on the owned machine."""
+
+    slot = db.scalar(
+        select(MachineSlot).where(
+            MachineSlot.id == slot_id,
+            MachineSlot.machine_id == machine.id,
+            MachineSlot.is_active.is_(True),
+        )
+    )
+
+    if slot is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Machine slot not found.",
+        )
+
+    existing_inventory = db.scalar(
+        select(Inventory).where(Inventory.machine_slot_id == slot.id)
+    )
+    if existing_inventory is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Inventory has already been initialized for this slot.",
+        )
+
+    inventory = Inventory(
+        machine_slot_id=slot.id,
+        quantity=0,
+        reserved_quantity=0,
+    )
+    db.add(inventory)
+    db.commit()
+    db.refresh(inventory)
+    return InventoryResponse.model_validate(inventory)
+
+
+@router.post(
+    "/machines/{machine_id}/inventory/{inventory_id}/adjustments",
+    response_model=InventoryResponse,
+)
+def adjust_owned_machine_inventory(
+    machine_id: UUID,
+    inventory_id: UUID,
+    adjustment: InventoryAdjustment,
+    machine: Machine = Depends(require_machine_operator("inventory:write")),
+    current_admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+) -> InventoryResponse:
+    """Adjust stock only for inventory belonging to the owned machine."""
+
+    if adjustment.quantity_changed == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Quantity change must not be zero.",
+        )
+
+    inventory = db.scalar(
+        select(Inventory)
+        .join(MachineSlot, MachineSlot.id == Inventory.machine_slot_id)
+        .where(
+            Inventory.id == inventory_id,
+            MachineSlot.machine_id == machine.id,
+        )
+        .with_for_update()
+    )
+
+    if inventory is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Inventory record not found.",
+        )
+
+    slot = db.get(MachineSlot, inventory.machine_slot_id)
+    if slot is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Associated machine slot not found.",
+        )
+
+    new_quantity = inventory.quantity + adjustment.quantity_changed
+    if new_quantity < 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Insufficient stock for this adjustment.",
+        )
+    if new_quantity < inventory.reserved_quantity:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Adjustment would reduce stock below the reserved quantity.",
+        )
+    if new_quantity > slot.capacity:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Adjustment exceeds slot capacity of {slot.capacity}.",
+        )
+
+    movement = InventoryMovement(
+        inventory_id=inventory.id,
+        movement_type=adjustment.movement_type.strip(),
+        quantity_changed=adjustment.quantity_changed,
+        unit_cost=(
+            Decimal(str(adjustment.unit_cost))
+            if adjustment.unit_cost is not None
+            else None
+        ),
+        reference=adjustment.reference,
+        notes=adjustment.notes,
+        performed_by_admin_id=current_admin.id,
+    )
+    inventory.quantity = new_quantity
+
+    try:
+        db.add(movement)
+        db.commit()
+        db.refresh(inventory)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Inventory adjustment violates a database constraint.",
+        )
+
+    return InventoryResponse.model_validate(inventory)
+
+
+@router.get(
+    "/machines/{machine_id}/orders",
+    response_model=list[OrderResponse],
+)
+def get_owned_machine_orders(
+    machine: Machine = Depends(require_machine_viewer("orders:read")),
+    db: Session = Depends(get_db),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+) -> list[OrderResponse]:
+    """Return orders for the owned machine without payment provider data."""
+
+    orders = db.scalars(
+        select(Order)
+        .options(selectinload(Order.items))
+        .where(Order.machine_id == machine.id)
+        .order_by(Order.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+    ).all()
+
+    return [OrderResponse.model_validate(order) for order in orders]
+
+
+@router.get(
+    "/machines/{machine_id}/orders/{order_id}",
+    response_model=OrderResponse,
+)
+def get_owned_machine_order(
+    order_id: UUID,
+    machine: Machine = Depends(require_machine_owner),
+    db: Session = Depends(get_db),
+) -> OrderResponse:
+    """Return one order only when it belongs to the owned machine."""
+
+    order = db.scalar(
+        select(Order)
+        .options(selectinload(Order.items))
+        .where(
+            Order.id == order_id,
+            Order.machine_id == machine.id,
+        )
+    )
+
+    if order is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Order not found.",
+        )
+
+    return OrderResponse.model_validate(order)
+
+
+@router.get(
+    "/machines/{machine_id}/sales/summary",
+    response_model=OwnerSalesSummaryResponse,
+)
+def get_owned_machine_sales_summary(
+    machine: Machine = Depends(require_machine_owner),
+    db: Session = Depends(get_db),
+) -> OwnerSalesSummaryResponse:
+    """Return paid/completed sales totals for the owned machine."""
+
+    paid_statuses = ("PAID", "COMPLETED")
+    order_count = db.scalar(
+        select(func.count(Order.id)).where(Order.machine_id == machine.id)
+    ) or 0
+    paid_order_count = db.scalar(
+        select(func.count(Order.id)).where(
+            Order.machine_id == machine.id,
+            Order.status.in_(paid_statuses),
+        )
+    ) or 0
+    gross_revenue = db.scalar(
+        select(func.coalesce(func.sum(Order.total_amount), 0)).where(
+            Order.machine_id == machine.id,
+            Order.status.in_(paid_statuses),
+        )
+    ) or Decimal("0.00")
+
+    return OwnerSalesSummaryResponse(
+        machine_id=machine.id,
+        order_count=int(order_count),
+        paid_order_count=int(paid_order_count),
+        gross_revenue=Decimal(gross_revenue),
+        currency="ETB",
+    )
+
+
+@router.get(
+    "/machines/{machine_id}/admins",
+    response_model=list[MachineAdminAssignmentResponse],
+)
+def list_owned_machine_admins(
+    machine: Machine = Depends(require_machine_owner),
+    db: Session = Depends(get_db),
+) -> list[MachineAdminAssignmentResponse]:
+    """List machine-admin assignments for the owned machine."""
+
+    assignments = db.scalars(
+        select(MachineAdminAssignment)
+        .options(selectinload(MachineAdminAssignment.admin))
+        .where(MachineAdminAssignment.machine_id == machine.id)
+        .order_by(MachineAdminAssignment.created_at.desc())
+    ).all()
+
+    return [_assignment_response(assignment) for assignment in assignments]
+
+
+@router.post(
+    "/machines/{machine_id}/admins",
+    response_model=MachineAdminAssignmentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def invite_machine_admin(
+    invite: MachineAdminInviteRequest,
+    machine: Machine = Depends(require_machine_owner),
+    current_owner: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+) -> MachineAdminAssignmentResponse:
+    """Invite an existing machine-admin account to the owned machine."""
+
+    permissions = {
+        permission.strip().lower() for permission in invite.permissions
+    }
+    unknown_permissions = permissions - ALLOWED_MACHINE_ADMIN_PERMISSIONS
+    if unknown_permissions or "machine:read" not in permissions:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Permissions must be supported machine permissions and must "
+                "include machine:read."
+            ),
+        )
+
+    target = db.scalar(
+        select(Admin)
+        .options(selectinload(Admin.roles))
+        .where(Admin.email == str(invite.admin_email).strip().lower())
+    )
+    activation_token = None
+    if target is None:
+        try:
+            target, activation_token = provision_activation_account(
+                db,
+                full_name=str(invite.admin_email).split("@", 1)[0],
+                email=str(invite.admin_email),
+                role_code="MACHINE_ADMIN",
+                role_name="Machine Administrator",
+                role_description="Delegated control of assigned machines.",
+            )
+        except OwnershipActivationError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+    elif not target.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="The invited administrator account was not found.",
+        )
+    if target.id == current_owner.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The machine owner does not need a machine-admin invitation.",
+        )
+    if "MACHINE_ADMIN" not in {role.code.upper() for role in target.roles}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The account is not provisioned as a machine administrator.",
+        )
+
+    existing = db.scalar(
+        select(MachineAdminAssignment).where(
+            MachineAdminAssignment.machine_id == machine.id,
+            MachineAdminAssignment.admin_id == target.id,
+            MachineAdminAssignment.status.in_(("INVITED", "ACTIVE")),
+        )
+    )
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This administrator already has an active invitation or assignment.",
+        )
+
+    assignment = MachineAdminAssignment(
+        machine_id=machine.id,
+        admin_id=target.id,
+        assigned_by_admin_id=current_owner.id,
+        status="INVITED",
+        permissions=sorted(permissions),
+        invited_at=datetime.now(timezone.utc),
+    )
+
+    try:
+        db.add(assignment)
+        db.commit()
+        db.refresh(assignment)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The machine-admin invitation could not be created.",
+        )
+
+    return _assignment_response(assignment, activation_token=activation_token)
+
+
+@router.post(
+    "/machine-admin/assignments/{assignment_id}/accept",
+    response_model=MachineAdminAssignmentResponse,
+)
+def accept_machine_admin_invitation(
+    assignment_id: UUID,
+    current_admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+) -> MachineAdminAssignmentResponse:
+    """Accept an invitation belonging to the authenticated administrator."""
+
+    assignment = db.scalar(
+        select(MachineAdminAssignment)
+        .options(selectinload(MachineAdminAssignment.admin))
+        .where(
+            MachineAdminAssignment.id == assignment_id,
+            MachineAdminAssignment.admin_id == current_admin.id,
+        )
+    )
+    if assignment is None:
+        raise HTTPException(status_code=404, detail="Invitation not found.")
+    if assignment.status != "INVITED":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This invitation is no longer available.",
+        )
+
+    ownership = db.scalar(
+        select(MachineOwnership).where(
+            MachineOwnership.machine_id == assignment.machine_id,
+            MachineOwnership.status == "ACTIVE",
+        )
+    )
+    if ownership is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The machine does not have active ownership.",
+        )
+
+    assignment.status = "ACTIVE"
+    assignment.accepted_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(assignment)
+    return _assignment_response(assignment)
+
+
+@router.delete(
+    "/machines/{machine_id}/admins/{admin_id}",
+    response_model=MachineAdminAssignmentResponse,
+)
+def revoke_machine_admin(
+    admin_id: UUID,
+    machine: Machine = Depends(require_machine_owner),
+    db: Session = Depends(get_db),
+) -> MachineAdminAssignmentResponse:
+    """Revoke an invited or active machine-admin assignment."""
+
+    assignment = db.scalar(
+        select(MachineAdminAssignment)
+        .options(selectinload(MachineAdminAssignment.admin))
+        .where(
+            MachineAdminAssignment.machine_id == machine.id,
+            MachineAdminAssignment.admin_id == admin_id,
+            MachineAdminAssignment.status.in_(("INVITED", "ACTIVE")),
+        )
+    )
+    if assignment is None:
+        raise HTTPException(status_code=404, detail="Assignment not found.")
+
+    assignment.status = "REVOKED"
+    assignment.revoked_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(assignment)
+    return _assignment_response(assignment)
+
+
+@router.post(
+    "/machines/{machine_id}/transfer",
+    response_model=OwnerTransferResponse,
+)
+def transfer_owned_machine(
+    transfer: OwnerTransferRequest,
+    machine: Machine = Depends(require_machine_owner),
+    current_owner: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+) -> OwnerTransferResponse:
+    """Transfer ownership and revoke delegated access to the machine."""
+
+    try:
+        result = transfer_machine_ownership(
+            db,
+            machine=machine,
+            current_owner=current_owner,
+            new_owner_name=transfer.owner_name,
+            new_owner_email=str(transfer.owner_email),
+        )
+        activation_token = result.activation_token
+        if activation_token:
+            email_sent = send_owner_activation_email(
+                recipient_email=result.owner.email,
+                recipient_name=result.owner.full_name,
+                activation_token=activation_token,
+            )
+            if email_sent:
+                activation_token = None
+        db.commit()
+        db.refresh(result.ownership)
+    except (OwnershipActivationError, OwnerActivationEmailError) as exc:
+        db.rollback()
+        response_status = 503 if isinstance(exc, OwnerActivationEmailError) else 409
+        raise HTTPException(status_code=response_status, detail=str(exc)) from exc
+
+    return OwnerTransferResponse(
+        machine_id=machine.id,
+        owner_admin_id=result.owner.id,
+        owner_email=result.owner.email,
+        ownership_status=result.ownership.status,
+        activation_token=activation_token,
+    )

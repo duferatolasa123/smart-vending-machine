@@ -111,6 +111,11 @@ class AdminPasswordChange(BaseSchema):
     new_password: SecretStr = Field(min_length=12, max_length=128)
 
 
+class OwnerActivationRequest(BaseSchema):
+    activation_token: str = Field(min_length=32, max_length=200)
+    new_password: SecretStr = Field(min_length=12, max_length=128)
+
+
 class AdminLogin(BaseSchema):
     """Administrator login credentials."""
 

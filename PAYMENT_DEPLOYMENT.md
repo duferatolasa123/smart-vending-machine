@@ -1,6 +1,6 @@
 # Chapa payment deployment
 
-The application now creates orders from database prices, initializes a hosted Chapa checkout, verifies the transaction from the server, and creates dispense jobs only after verification. The customer return URL and webhook are notifications; neither is accepted as proof of payment.
+The application now creates orders from database prices, captures purchaser identity, initializes a hosted Chapa checkout, verifies the transaction from the server, creates dispense jobs only after verification, and activates machine ownership after a successful machine purchase. The customer return URL and webhook are notifications; neither is accepted as proof of payment.
 
 ## Configure production
 
@@ -36,11 +36,12 @@ Use a test merchant key and `CHAPA_MODE=test` in development. Live mode is accep
 3. The backend persists a unique payment reference before initializing Chapa and returns only the hosted checkout URL.
 4. After return, the storefront calls `/api/payments/chapa/verify` with the local order UUID. The backend calls Chapa's verify endpoint, checks reference, status, amount, currency, and mode, then fulfills idempotently.
 5. The signed webhook at `/api/payments/chapa/webhook` independently verifies successful events through the same server-side path. Repeated events do not create duplicate dispense jobs.
+6. For a paid order with purchaser identity, the backend creates or reuses a `MACHINE_OWNER` account, creates an active machine ownership record, and changes the machine lifecycle to `ACTIVE_OWNER_CONTROL`. New accounts receive a one-time setup token through the initial verification response and activate through `/api/admin/auth/activate-owner`; the token expires after 24 hours and is stored hashed. Replayed verification reuses the existing ownership record.
 
 Chapa instructs merchants to verify transactions server-side after redirect and to re-query transaction details after webhook notifications. See [Accept Payment](https://developer.chapa.co/integrations/accept-payments), [Verify Payments](https://developer.chapa.co/integrations/verify-payments), and [Webhooks](https://developer.chapa.co/integrations/webhooks).
 
 ## Before vending real products
 
-Payment success creates queued dispense jobs; it does not directly control hardware. For the planned deployment, the Raspberry Pi should run the kiosk and a machine-side bridge, while an Arduino connected by USB serial drives motors and reads delivery sensors. The Arduino must not be internet-facing. The bridge can use the existing authenticated `/api/mcu/{machine_id}/dispense/next` and `/api/mcu/{machine_id}/dispense/{job_id}/result` endpoints. Add and commission the Arduino serial protocol, replay protection, sensor-confirmed completion, and retry/refund/manual-review operations before enabling live vending. A confirmed payment with invalid stock or machine configuration is recorded as `PAYMENT_REVIEW` and receives no dispense job. See [raspberry_pi/README.md](raspberry_pi/README.md) for the machine-side contract.
+Payment success creates queued dispense jobs and activates ownership; it does not directly control hardware. For the planned deployment, the Raspberry Pi should run the kiosk and a machine-side bridge, while an Arduino connected by USB serial drives motors and reads delivery sensors. The Arduino must not be internet-facing. The bridge can use the existing authenticated `/api/mcu/{machine_id}/dispense/next` and `/api/mcu/{machine_id}/dispense/{job_id}/result` endpoints. Add and commission the Arduino serial protocol, replay protection, sensor-confirmed completion, and retry/refund/manual-review operations before enabling live vending. A confirmed payment with invalid stock or machine configuration is recorded as `PAYMENT_REVIEW` and receives no dispense job. Ownership activation also requires purchaser name and email; legacy paid orders without those fields require manual review. Before production, deliver activation tokens through a secure email or account-setup channel rather than exposing them in general order-status responses. See [raspberry_pi/README.md](raspberry_pi/README.md) for the machine-side contract.
 
 For public production traffic, also add edge rate limits to order creation and payment verification, monitor webhook delivery and payment reconciliation, and use backups/restore drills for PostgreSQL.

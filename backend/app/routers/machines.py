@@ -8,7 +8,7 @@ from app.database import get_db
 from app.models.admins import Admin
 from app.models.machines import Machine
 from app.schemas.machine import MachineCreate, MachineResponse
-from app.security.dependencies import get_current_admin
+from app.security.dependencies import require_company_admin
 
 
 router = APIRouter(
@@ -50,7 +50,7 @@ def get_machines(
 def create_machine(
     machine_data: MachineCreate,
     db: Session = Depends(get_db),
-    current_admin: Admin = Depends(get_current_admin),
+    current_admin: Admin = Depends(require_company_admin),
 ) -> MachineResponse:
     """
     Register a new vending machine.

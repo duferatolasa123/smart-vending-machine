@@ -12,8 +12,12 @@ from app.models.admins import Admin
 from app.models.inventory import Inventory
 from app.models.inventory_movements import InventoryMovement
 from app.models.machine_slots import MachineSlot
+from app.models.machines import Machine
 from app.schemas.inventory import InventoryAdjustment, InventoryResponse
-from app.security.dependencies import get_current_admin
+from app.security.dependencies import (
+    assert_company_machine_control_allowed,
+    require_company_admin,
+)
 
 
 router = APIRouter(
@@ -29,10 +33,20 @@ router = APIRouter(
 def get_inventory(
     machine_slot_id: UUID | None = Query(default=None),
     db: Session = Depends(get_db),
+    current_admin: Admin = Depends(require_company_admin),
 ) -> list[InventoryResponse]:
     """Retrieve inventory records, optionally filtered by machine slot."""
 
-    statement = select(Inventory)
+    statement = (
+        select(Inventory)
+        .join(MachineSlot, MachineSlot.id == Inventory.machine_slot_id)
+        .join(Machine, Machine.id == MachineSlot.machine_id)
+        .where(
+            Machine.lifecycle_status.in_(
+                ("PREPARING", "AVAILABLE", "ORDERED", "PAYMENT_PENDING")
+            )
+        )
+    )
 
     if machine_slot_id is not None:
         statement = statement.where(
@@ -56,6 +70,7 @@ def get_inventory(
 def get_inventory_by_id(
     inventory_id: UUID,
     db: Session = Depends(get_db),
+    current_admin: Admin = Depends(require_company_admin),
 ) -> InventoryResponse:
     """Retrieve one inventory record."""
 
@@ -66,6 +81,15 @@ def get_inventory_by_id(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Inventory record not found.",
         )
+
+    slot = db.get(MachineSlot, inventory.machine_slot_id)
+    machine = db.get(Machine, slot.machine_id) if slot is not None else None
+    if machine is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Associated machine not found.",
+        )
+    assert_company_machine_control_allowed(machine)
 
     return InventoryResponse.model_validate(inventory)
 
@@ -78,7 +102,7 @@ def get_inventory_by_id(
 def initialize_inventory(
     machine_slot_id: UUID,
     db: Session = Depends(get_db),
-    current_admin: Admin = Depends(get_current_admin),
+    current_admin: Admin = Depends(require_company_admin),
 ) -> InventoryResponse:
     """Create an empty inventory record for an existing machine slot."""
 
@@ -89,6 +113,14 @@ def initialize_inventory(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Machine slot not found.",
         )
+
+    machine = db.get(Machine, slot.machine_id)
+    if machine is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Machine not found.",
+        )
+    assert_company_machine_control_allowed(machine)
 
     if not slot.is_active:
         raise HTTPException(
@@ -137,7 +169,7 @@ def adjust_inventory(
     inventory_id: UUID,
     adjustment: InventoryAdjustment,
     db: Session = Depends(get_db),
-    current_admin: Admin = Depends(get_current_admin),
+    current_admin: Admin = Depends(require_company_admin),
 ) -> InventoryResponse:
     """Adjust stock and record the corresponding inventory movement."""
 
@@ -166,6 +198,14 @@ def adjust_inventory(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Associated machine slot not found.",
         )
+
+    machine = db.get(Machine, slot.machine_id)
+    if machine is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Machine not found.",
+        )
+    assert_company_machine_control_allowed(machine)
 
     new_quantity = inventory.quantity + adjustment.quantity_changed
 

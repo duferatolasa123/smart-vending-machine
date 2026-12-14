@@ -4,6 +4,9 @@ from app.models.roles import Role, admin_roles
 from app.models.categories import Category
 from app.models.products import Product
 from app.models.machines import Machine
+from app.models.machine_ownerships import MachineOwnership
+from app.models.machine_admin_assignments import MachineAdminAssignment
+from app.models.machine_products import MachineProduct
 from app.models.machine_slots import MachineSlot
 from app.models.inventory import Inventory
 from app.models.inventory_movements import InventoryMovement
@@ -22,6 +25,9 @@ __all__ = [
     "Category",
     "Product",
     "Machine",
+    "MachineOwnership",
+    "MachineAdminAssignment",
+    "MachineProduct",
     "MachineSlot",
     "Inventory",
     "InventoryMovement",

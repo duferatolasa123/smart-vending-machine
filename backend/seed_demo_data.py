@@ -9,6 +9,7 @@ from app.models.categories import Category
 from app.models.inventory import Inventory
 from app.models.machine_slots import MachineSlot
 from app.models.machines import Machine
+from app.models.machine_products import MachineProduct
 from app.models.products import Product
 
 
@@ -186,6 +187,24 @@ def seed_demo_data() -> None:
                 slot.pickup_height_mm = item["pickup_height_mm"]
                 slot.capacity = item["capacity"]
                 slot.is_active = True
+
+            machine_product = db.scalar(
+                select(MachineProduct).where(
+                    MachineProduct.machine_id == machine.id,
+                    MachineProduct.product_id == product.id,
+                )
+            )
+            if machine_product is None:
+                machine_product = MachineProduct(
+                    machine_id=machine.id,
+                    product_id=product.id,
+                    price=item["price"],
+                    is_active=True,
+                )
+                db.add(machine_product)
+            else:
+                machine_product.price = item["price"]
+                machine_product.is_active = True
 
             inventory = db.scalar(
                 select(Inventory).where(Inventory.machine_slot_id == slot.id)

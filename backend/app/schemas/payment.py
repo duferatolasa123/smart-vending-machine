@@ -38,3 +38,4 @@ class PaymentStatusResponse(BaseSchema):
     payment_status: str
     order_status: str
     paid: bool
+    owner_activation_token: str | None = None

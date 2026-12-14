@@ -37,3 +37,23 @@ class MachineResponse(TimestampSchema):
     is_active: bool
     firmware_version: str | None
     last_seen_at: datetime | None
+
+
+class CompanyMachineStatusResponse(TimestampSchema):
+    """Technical machine data available to company status viewers."""
+
+    id: UUID
+    machine_code: str
+    name: str
+    status: str
+    lifecycle_status: str
+    is_active: bool
+    firmware_version: str | None
+    last_seen_at: datetime | None
+
+
+class MachineCredentialResponse(BaseSchema):
+    """One-time machine credential provisioning response."""
+
+    machine_id: UUID
+    machine_token: str

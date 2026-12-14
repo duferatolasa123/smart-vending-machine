@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.models import (
     Inventory,
     Machine,
+    MachineProduct,
     MachineSlot,
     Order,
     OrderItem,
@@ -135,6 +136,23 @@ def create_order(db: Session, order_data: OrderCreate) -> Order:
                     ),
                 )
 
+            machine_product = db.scalar(
+                select(MachineProduct).where(
+                    MachineProduct.machine_id == machine.id,
+                    MachineProduct.product_id == product.id,
+                    MachineProduct.is_active.is_(True),
+                )
+            )
+
+            if machine_product is None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        f"Product {product.name} is not configured "
+                        "for this machine."
+                    ),
+                )
+
             if inventory.available_quantity < item.quantity:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
@@ -144,7 +162,7 @@ def create_order(db: Session, order_data: OrderCreate) -> Order:
                     ),
                 )
 
-            unit_price = Decimal(product.price)
+            unit_price = Decimal(machine_product.price)
             line_total = unit_price * item.quantity
 
             validated_items.append(
@@ -201,6 +219,8 @@ def create_order(db: Session, order_data: OrderCreate) -> Order:
         order = Order(
             order_number=f"ORD-{uuid.uuid4().hex[:20].upper()}",
             machine_id=machine.id,
+            customer_name=order_data.customer_name.strip(),
+            customer_email=str(order_data.customer_email).strip().lower(),
             status="PENDING_PAYMENT",
             subtotal=subtotal,
             total_amount=subtotal,

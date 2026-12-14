@@ -7,7 +7,12 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
 from app.models.admins import Admin
-from app.schemas.admin import AdminLogin, AdminPasswordChange, AdminResponse
+from app.schemas.admin import (
+    AdminLogin,
+    AdminPasswordChange,
+    AdminResponse,
+    OwnerActivationRequest,
+)
 from app.schemas.token import TokenResponse
 from app.security.dependencies import get_current_admin
 from app.services.admin_auth_service import (
@@ -15,12 +20,44 @@ from app.services.admin_auth_service import (
     change_admin_password,
     get_admin_response_data,
 )
+from app.services.ownership_activation_service import (
+    OwnershipActivationError,
+    consume_owner_activation,
+)
+from app.security.token import create_access_token
 
 
 router = APIRouter(
     prefix="/api/admin/auth",
     tags=["Administrator Authentication"],
 )
+
+
+@router.post(
+    "/activate-owner",
+    response_model=TokenResponse,
+    summary="Activate a purchased machine-owner account",
+)
+def activate_owner_account(
+    activation: OwnerActivationRequest,
+    db: Session = Depends(get_db),
+) -> TokenResponse:
+    """Consume a one-time owner setup token and issue an access token."""
+
+    try:
+        owner = consume_owner_activation(
+            db=db,
+            activation_token=activation.activation_token,
+            new_password=activation.new_password.get_secret_value(),
+        )
+    except OwnershipActivationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return TokenResponse(
+        access_token=create_access_token(owner.id),
+        token_type="bearer",
+        expires_in=settings.access_token_expire_minutes * 60,
+    )
 
 
 def get_client_ip(request: Request) -> str | None:

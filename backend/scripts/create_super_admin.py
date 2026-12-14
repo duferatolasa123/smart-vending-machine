@@ -41,6 +41,21 @@ ROLE_DEFINITIONS = [
         "name": "Read Only Viewer",
         "description": "View permitted dashboard information.",
     },
+    {
+        "code": "MACHINE_OWNER",
+        "name": "Machine Owner",
+        "description": "Manage machines assigned to the owner.",
+    },
+    {
+        "code": "MACHINE_ADMIN",
+        "name": "Machine Administrator",
+        "description": "Manage machines through an owner assignment.",
+    },
+    {
+        "code": "MACHINE_VIEWER",
+        "name": "Machine Viewer",
+        "description": "View machines through an owner assignment.",
+    },
 ]
 
 

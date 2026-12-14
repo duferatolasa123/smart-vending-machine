@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.inventory import Inventory
+from app.models.machine_products import MachineProduct
 from app.models.machine_slots import MachineSlot
 from app.models.machines import Machine
 from app.models.products import Product
@@ -35,13 +36,19 @@ def get_store_catalog(
         )
 
     rows = db.execute(
-        select(MachineSlot, Product, Inventory)
+        select(MachineSlot, Product, MachineProduct, Inventory)
         .join(Product, Product.id == MachineSlot.product_id)
+        .join(
+            MachineProduct,
+            (MachineProduct.product_id == Product.id)
+            & (MachineProduct.machine_id == MachineSlot.machine_id),
+        )
         .outerjoin(Inventory, Inventory.machine_slot_id == MachineSlot.id)
         .where(
             MachineSlot.machine_id == machine.id,
             MachineSlot.is_active.is_(True),
             Product.is_active.is_(True),
+            MachineProduct.is_active.is_(True),
         )
         .order_by(MachineSlot.slot_number)
     ).all()
@@ -53,13 +60,13 @@ def get_store_catalog(
             slot_code=slot.slot_code,
             name=product.name,
             description=product.description,
-            price=product.price,
+            price=machine_product.price,
             image_path=product.image_path,
             available_quantity=(
                 inventory.available_quantity if inventory is not None else 0
             ),
         )
-        for slot, product, inventory in rows
+        for slot, product, machine_product, inventory in rows
     ]
     return StoreCatalogResponse(
         machine_id=machine.id,

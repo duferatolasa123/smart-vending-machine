@@ -57,10 +57,14 @@ export default function PaymentPage() {
     setChecking(true);
     setError("");
     try {
-      await apiRequest("/api/payments/chapa/verify", {
+      const result = await apiRequest("/api/payments/chapa/verify", {
         method: "POST",
         body: JSON.stringify({ order_id: orderId }),
       });
+      if (result.owner_activation_token) {
+        navigate(`/owner/activate?token=${encodeURIComponent(result.owner_activation_token)}`, { replace: true });
+        return;
+      }
       await loadOrderStatus();
     } catch (requestError) {
       setError(requestError.message || "Could not check the payment yet.");

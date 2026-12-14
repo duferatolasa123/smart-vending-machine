@@ -14,7 +14,10 @@ from app.schemas.machine_event import (
     MachineEventCreate,
     MachineEventResponse,
 )
-from app.security.dependencies import get_current_admin
+from app.security.dependencies import (
+    assert_company_machine_control_allowed,
+    require_company_admin,
+)
 
 router = APIRouter(
     prefix="/api/machine-events",
@@ -50,7 +53,7 @@ def get_machine_events(
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
-    current_admin: Admin = Depends(get_current_admin),
+    current_admin: Admin = Depends(require_company_admin),
 ) -> list[MachineEventResponse]:
     """Retrieve machine events with optional filters."""
 
@@ -99,7 +102,7 @@ def get_machine_events(
 def get_machine_event(
     event_id: UUID,
     db: Session = Depends(get_db),
-    current_admin: Admin = Depends(get_current_admin),
+    current_admin: Admin = Depends(require_company_admin),
 ) -> MachineEventResponse:
     """Retrieve one machine event."""
 
@@ -123,7 +126,7 @@ def create_machine_event(
     machine_id: UUID,
     event_data: MachineEventCreate,
     db: Session = Depends(get_db),
-    current_admin: Admin = Depends(get_current_admin),
+    current_admin: Admin = Depends(require_company_admin),
 ) -> MachineEventResponse:
     """Register a machine event as an authenticated administrator."""
 
@@ -134,6 +137,8 @@ def create_machine_event(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Machine not found.",
         )
+
+    assert_company_machine_control_allowed(machine)
 
     normalized_severity = event_data.severity.strip().upper()
 

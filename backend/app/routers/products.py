@@ -11,7 +11,7 @@ from app.models.admins import Admin
 from app.models.categories import Category
 from app.models.products import Product
 from app.schemas.product import ProductCreate, ProductResponse
-from app.security.dependencies import get_current_admin
+from app.security.dependencies import require_company_admin
 
 
 router = APIRouter(
@@ -65,7 +65,7 @@ def get_products(
 def create_product(
     product_data: ProductCreate,
     db: Session = Depends(get_db),
-    current_admin: Admin = Depends(get_current_admin),
+    current_admin: Admin = Depends(require_company_admin),
 ) -> ProductResponse:
     """
     Create a new product.

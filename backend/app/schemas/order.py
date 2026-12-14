@@ -3,7 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import EmailStr, Field
 
 from app.schemas.common import BaseSchema, TimestampSchema
 
@@ -14,6 +14,8 @@ class OrderItemCreate(BaseSchema):
 
 class OrderCreate(BaseSchema):
     machine_id: UUID
+    customer_name: str = Field(min_length=2, max_length=150)
+    customer_email: EmailStr
     items: list[OrderItemCreate] = Field(min_length=1)
 
 class OrderItemResponse(TimestampSchema):
@@ -29,6 +31,8 @@ class OrderResponse(TimestampSchema):
     id: UUID
     order_number: str
     machine_id: UUID
+    customer_name: str | None
+    customer_email: EmailStr | None
     status: str
     subtotal: Decimal
     total_amount: Decimal

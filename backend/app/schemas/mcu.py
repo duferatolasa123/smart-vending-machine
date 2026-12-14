@@ -28,3 +28,10 @@ class McuDispenseResult(BaseSchema):
     error_code: str | None = Field(default=None, max_length=100)
     error_message: str | None = None
     completed_at: datetime | None = None
+
+
+class McuHeartbeatResponse(BaseSchema):
+    machine_id: UUID
+    status: str
+    firmware_version: str | None
+    last_seen_at: datetime

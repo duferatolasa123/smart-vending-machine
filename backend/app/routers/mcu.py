@@ -9,7 +9,6 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.config import settings
 from app.database import get_db
 from app.models.dispense_jobs import DispenseJob
 from app.models.inventory import Inventory
@@ -19,7 +18,12 @@ from app.models.machines import Machine
 from app.models.order_items import OrderItem
 from app.models.orders import Order
 from app.schemas.dispense_job import DispenseJobResponse
-from app.schemas.mcu import McuDispenseCommand, McuDispenseResult
+from app.schemas.machine import MachineHeartbeat
+from app.schemas.mcu import (
+    McuDispenseCommand,
+    McuDispenseResult,
+    McuHeartbeatResponse,
+)
 
 router = APIRouter(prefix="/api/mcu", tags=["MCU"])
 
@@ -28,16 +32,16 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _authenticate(token: str | None) -> None:
-    configured = settings.mcu_api_token.strip()
-    if not configured:
+def _authenticate(machine: Machine, token: str | None) -> None:
+    configured_hash = (machine.machine_token_hash or "").strip()
+    if not configured_hash:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="MCU API is not configured.",
+            detail="Machine credentials are not provisioned.",
         )
     if not token or not hmac.compare_digest(
-        hashlib.sha256(token.encode()).digest(),
-        hashlib.sha256(configured.encode()).digest(),
+        hashlib.sha256(token.encode()).hexdigest(),
+        configured_hash,
     ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -54,6 +58,67 @@ def _machine_or_404(db: Session, machine_id: UUID) -> Machine:
     return machine
 
 
+def _machine_for_heartbeat(db: Session, machine_id: UUID) -> Machine:
+    machine = db.scalar(select(Machine).where(Machine.id == machine_id))
+    if machine is None:
+        raise HTTPException(status_code=404, detail="Machine not found.")
+    if not machine.is_active:
+        raise HTTPException(status_code=409, detail="Machine is inactive.")
+    return machine
+
+
+def _record_machine_event(
+    db: Session,
+    *,
+    machine_id: UUID,
+    severity: str,
+    event_code: str,
+    message: str,
+    event_data: dict[str, object],
+    event_type: str = "DISPENSE_COMMAND",
+    occurred_at: datetime | None = None,
+) -> None:
+    db.add(
+        MachineEvent(
+            machine_id=machine_id,
+            event_type=event_type,
+            severity=severity,
+            event_code=event_code,
+            message=message,
+            event_data=event_data,
+            occurred_at=occurred_at or _utc_now(),
+        )
+    )
+
+
+@router.post(
+    "/{machine_id}/heartbeat",
+    response_model=McuHeartbeatResponse,
+)
+def report_machine_heartbeat(
+    machine_id: UUID,
+    heartbeat: MachineHeartbeat,
+    x_machine_token: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+) -> McuHeartbeatResponse:
+    """Authenticate a machine heartbeat and update its technical status."""
+
+    machine = _machine_for_heartbeat(db, machine_id)
+    _authenticate(machine, x_machine_token)
+    now = _utc_now()
+    machine.status = "online"
+    machine.last_seen_at = now
+    if heartbeat.firmware_version is not None:
+        machine.firmware_version = heartbeat.firmware_version.strip()
+    db.commit()
+    return McuHeartbeatResponse(
+        machine_id=machine.id,
+        status=machine.status,
+        firmware_version=machine.firmware_version,
+        last_seen_at=machine.last_seen_at,
+    )
+
+
 @router.get(
     "/{machine_id}/dispense/next",
     response_model=McuDispenseCommand | None,
@@ -64,8 +129,8 @@ def claim_next_dispense_job(
     db: Session = Depends(get_db),
 ) -> McuDispenseCommand | None:
     """Atomically claim the next paid dispense job for an MCU."""
-    _authenticate(x_machine_token)
-    _machine_or_404(db, machine_id)
+    machine = _machine_or_404(db, machine_id)
+    _authenticate(machine, x_machine_token)
     job = db.scalar(
         select(DispenseJob)
         .where(
@@ -89,6 +154,19 @@ def claim_next_dispense_job(
     job.status = "IN_PROGRESS"
     job.attempt_count += 1
     job.started_at = _utc_now()
+    _record_machine_event(
+        db,
+        machine_id=machine_id,
+        severity="INFO",
+        event_code="DISPENSE_COMMAND_ISSUED",
+        message="Dispense command issued to machine controller.",
+        event_data={
+            "job_id": str(job.id),
+            "command_id": job.command_id,
+            "attempt_count": job.attempt_count,
+        },
+        occurred_at=job.started_at,
+    )
     db.commit()
     return McuDispenseCommand(
         job_id=job.id,
@@ -116,8 +194,8 @@ def report_dispense_result(
     db: Session = Depends(get_db),
 ) -> DispenseJobResponse:
     """Accept a motor result only when the physical sensor confirms delivery."""
-    _authenticate(x_machine_token)
-    _machine_or_404(db, machine_id)
+    machine = _machine_or_404(db, machine_id)
+    _authenticate(machine, x_machine_token)
     job = db.scalar(
         select(DispenseJob).where(
             DispenseJob.id == job_id,
@@ -127,8 +205,35 @@ def report_dispense_result(
     if job is None:
         raise HTTPException(status_code=404, detail="Dispense job not found.")
     if job.command_id != result.command_id:
+        _record_machine_event(
+            db,
+            machine_id=machine_id,
+            severity="ERROR",
+            event_code="DISPENSE_COMMAND_MISMATCH",
+            message="Machine returned a result for an unknown command ID.",
+            event_data={
+                "job_id": str(job.id),
+                "expected_command_id": job.command_id,
+                "received_command_id": result.command_id,
+            },
+        )
+        db.commit()
         raise HTTPException(status_code=409, detail="Command ID does not match the job.")
     if job.status in {"COMPLETED", "FAILED"}:
+        _record_machine_event(
+            db,
+            machine_id=machine_id,
+            severity="WARNING",
+            event_code="DISPENSE_RESULT_REPLAY",
+            message="Duplicate terminal dispense result ignored.",
+            event_data={
+                "job_id": str(job.id),
+                "command_id": job.command_id,
+                "existing_status": job.status,
+                "received_status": result.status,
+            },
+        )
+        db.commit()
         return DispenseJobResponse.model_validate(job)
     if job.status != "IN_PROGRESS":
         raise HTTPException(status_code=409, detail="Dispense job is not in progress.")
@@ -177,21 +282,22 @@ def report_dispense_result(
         event_code = job.error_code
         event_message = job.error_message
 
-    db.add(
-        MachineEvent(
-            machine_id=machine_id,
-            event_type="DISPENSE_RESULT",
-            severity=event_severity,
-            event_code=event_code,
-            message=event_message,
-            event_data={
-                "job_id": str(job.id),
-                "command_id": job.command_id,
-                "sensor_confirmed": result.sensor_confirmed,
-                "sensor_event_id": result.sensor_event_id,
-            },
-            occurred_at=now,
-        )
+    _record_machine_event(
+        db,
+        machine_id=machine_id,
+        severity=event_severity,
+        event_code=event_code,
+        message=event_message,
+        event_data={
+            "job_id": str(job.id),
+            "command_id": job.command_id,
+            "received_status": result.status,
+            "sensor_confirmed": result.sensor_confirmed,
+            "sensor_event_id": result.sensor_event_id,
+            "error_code": result.error_code,
+        },
+        event_type="DISPENSE_RESULT",
+        occurred_at=now,
     )
     order = db.get(Order, job.order_id)
     if order is not None:

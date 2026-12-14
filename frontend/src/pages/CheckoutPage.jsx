@@ -26,6 +26,8 @@ export default function CheckoutPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [activeOrder, setActiveOrder] = useState(readActiveOrder);
+  const [customerName, setCustomerName] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
   const activeOrderId = activeOrder?.orderId || "";
   const displayedTotal = activeOrder ? Number(activeOrder.total) : total;
   const displayedCount = activeOrder?.itemCount ?? items.reduce((sum, item) => sum + item.quantity, 0);
@@ -39,11 +41,33 @@ export default function CheckoutPage() {
     setError("");
     try {
       let orderState = readActiveOrder();
+      if (orderState?.orderId && !orderState.checkoutUrl) {
+        const result = await apiRequest("/api/payments/chapa/verify", {
+          method: "POST",
+          body: JSON.stringify({ order_id: orderState.orderId }),
+        });
+        if (result.owner_activation_token) {
+          navigate(`/owner/activate?token=${encodeURIComponent(result.owner_activation_token)}`, { replace: true });
+          return;
+        }
+        if (result.order_status === "PAID") {
+          navigate(`/order/${encodeURIComponent(orderState.orderId)}`, { replace: true });
+          return;
+        }
+        throw new Error(
+          "The saved Chapa transaction is still pending. Do not create another payment attempt."
+        );
+      }
       if (!orderState?.orderId) {
+        if (!customerName.trim() || !customerEmail.trim()) {
+          throw new Error("Enter your name and email before continuing.");
+        }
         const order = await apiRequest("/api/orders/", {
           method: "POST",
           body: JSON.stringify({
             machine_id: machine.id,
+            customer_name: customerName.trim(),
+            customer_email: customerEmail.trim(),
             items: items.map(item => ({
               product_id: item.product_id,
               machine_slot_id: item.machine_slot_id,
@@ -110,10 +134,14 @@ export default function CheckoutPage() {
           {activeOrderId && !items.length && <div className="order-reserved-note">Order saved</div>}
         </section>
         <aside className="cart-summary">
+          {!activeOrderId && <div className="customer-details">
+            <label>Name<input value={customerName} onChange={event => setCustomerName(event.target.value)} required /></label>
+            <label>Email<input type="email" value={customerEmail} onChange={event => setCustomerEmail(event.target.value)} required /></label>
+          </div>}
           <div className="summary-row"><span>{displayedCount} items</span><strong>ETB {displayedTotal.toFixed(0)}</strong></div>
           {error && <p className="payment-error" role="alert">{error}</p>}
           <button className="primary-touch-button" onClick={beginPayment} disabled={busy || (!items.length && !activeOrderId) || (!machine && !activeOrderId)}>
-            <span>{busy ? "OPENING PAYMENT..." : activeOrderId ? "RETRY PAYMENT" : `PAY ETB ${displayedTotal.toFixed(0)}`}</span><ArrowRight size={21}/>
+            <span>{busy ? "CHECKING PAYMENT..." : activeOrderId && !activeOrder?.checkoutUrl ? "CHECK PAYMENT STATUS" : activeOrderId ? "OPEN SAVED PAYMENT" : `PAY ETB ${displayedTotal.toFixed(0)}`}</span><ArrowRight size={21}/>
           </button>
           <div className="secure-caption"><LockKeyhole size={16}/> Secure Chapa payment</div>
         </aside>

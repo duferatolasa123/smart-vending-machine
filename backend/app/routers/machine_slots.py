@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.admins import Admin
+from app.models.machine_products import MachineProduct
 from app.models.machines import Machine
 from app.models.machine_slots import MachineSlot
 from app.models.products import Product
@@ -16,7 +17,10 @@ from app.schemas.machine_slot import (
     MachineSlotResponse,
     MachineSlotUpdate,
 )
-from app.security.dependencies import get_current_admin
+from app.security.dependencies import (
+    assert_company_machine_control_allowed,
+    require_company_admin,
+)
 
 
 router = APIRouter(
@@ -65,7 +69,7 @@ def get_machine_slots(
 def create_machine_slot(
     slot_data: MachineSlotCreate,
     db: Session = Depends(get_db),
-    current_admin: Admin = Depends(get_current_admin),
+    current_admin: Admin = Depends(require_company_admin),
 ) -> MachineSlotResponse:
     """Create a slot for an existing vending machine."""
 
@@ -82,6 +86,9 @@ def create_machine_slot(
             detail="The selected machine does not exist or is inactive.",
         )
 
+    assert_company_machine_control_allowed(machine)
+
+    product: Product | None = None
     if slot_data.product_id is not None:
         product = db.scalar(
             select(Product).where(
@@ -111,6 +118,22 @@ def create_machine_slot(
 
     try:
         db.add(slot)
+        if product is not None:
+            existing_catalog_product = db.scalar(
+                select(MachineProduct).where(
+                    MachineProduct.machine_id == slot.machine_id,
+                    MachineProduct.product_id == product.id,
+                )
+            )
+            if existing_catalog_product is None:
+                db.add(
+                    MachineProduct(
+                        machine_id=slot.machine_id,
+                        product_id=product.id,
+                        price=product.price,
+                        is_active=True,
+                    )
+                )
         db.commit()
         db.refresh(slot)
 
@@ -132,7 +155,7 @@ def update_machine_slot(
     slot_id: UUID,
     slot_data: MachineSlotUpdate,
     db: Session = Depends(get_db),
-    current_admin: Admin = Depends(get_current_admin),
+    current_admin: Admin = Depends(require_company_admin),
 ) -> MachineSlotResponse:
     """Update a slot's product assignment, capacity, or active status."""
 
@@ -143,6 +166,14 @@ def update_machine_slot(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Machine slot not found.",
         )
+
+    machine = db.get(Machine, slot.machine_id)
+    if machine is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Machine not found.",
+        )
+    assert_company_machine_control_allowed(machine)
 
     update_data = slot_data.model_dump(exclude_unset=True)
 
@@ -161,6 +192,22 @@ def update_machine_slot(
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="The selected product does not exist or is inactive.",
+                )
+
+            existing_catalog_product = db.scalar(
+                select(MachineProduct).where(
+                    MachineProduct.machine_id == slot.machine_id,
+                    MachineProduct.product_id == product_id,
+                )
+            )
+            if existing_catalog_product is None:
+                db.add(
+                    MachineProduct(
+                        machine_id=slot.machine_id,
+                        product_id=product_id,
+                        price=product.price,
+                        is_active=True,
+                    )
                 )
 
         slot.product_id = product_id

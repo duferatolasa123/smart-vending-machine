@@ -9,6 +9,10 @@ import PaymentPage from "./pages/PaymentPage";
 import PaymentResultPage from "./pages/PaymentResultPage";
 import OrderProgressPage from "./pages/OrderProgressPage";
 import NotFoundPage from "./pages/NotFoundPage";
+import OwnerActivationPage from "./pages/OwnerActivationPage";
+import OwnerDashboardPage from "./pages/OwnerDashboardPage";
+import CompanyDashboardPage from "./pages/CompanyDashboardPage";
+import MachineAdminDashboardPage from "./pages/MachineAdminDashboardPage";
 
 export default function App() {
   const { itemCount, machine } = useCart();
@@ -56,6 +60,10 @@ export default function App() {
       <Route path="/checkout" element={<CheckoutPage/>}/>
       <Route path="/payment" element={<PaymentPage/>}/>
       <Route path="/payment/result" element={<PaymentResultPage/>}/>
+      <Route path="/owner/activate" element={<OwnerActivationPage/>}/>
+      <Route path="/owner" element={<OwnerDashboardPage/>}/>
+      <Route path="/company" element={<CompanyDashboardPage/>}/>
+      <Route path="/machine-admin" element={<MachineAdminDashboardPage/>}/>
       <Route path="/order/:orderId" element={<OrderProgressPage/>}/>
       <Route path="*" element={<NotFoundPage/>}/>
     </Routes></main>

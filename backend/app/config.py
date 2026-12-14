@@ -30,8 +30,16 @@ class Settings(BaseSettings):
     # Optional URLs. Configure these when the backend is publicly hosted.
     chapa_callback_url: str | None = None
     chapa_return_url: str | None = None
+    # Owner activation email delivery. Leave SMTP_HOST empty for local development.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str | None = None
+    smtp_use_tls: bool = True
     # MCU command API. Configure this separately for the machine controller.
     mcu_api_token: str = ""
+    machine_heartbeat_timeout_seconds: int = 120
 
     model_config = SettingsConfigDict(
         env_file=str(PROJECT_ROOT / ".env"),
@@ -62,8 +70,12 @@ class Settings(BaseSettings):
                 raise ValueError("Production requires CHAPA_WEBHOOK_SECRET.")
             if len(self.chapa_webhook_secret.strip()) < 32:
                 raise ValueError("Production CHAPA_WEBHOOK_SECRET must be at least 32 characters.")
-            if len(self.mcu_api_token.strip()) < 32:
-                raise ValueError("Production MCU_API_TOKEN must be at least 32 characters.")
+            if not self.smtp_host or not self.smtp_from_email:
+                raise ValueError(
+                    "Production requires SMTP_HOST and SMTP_FROM_EMAIL."
+                )
+            if self.smtp_port <= 0:
+                raise ValueError("SMTP_PORT must be greater than zero.")
             for name, value in (
                 ("CHAPA_CALLBACK_URL", self.chapa_callback_url),
                 ("CHAPA_RETURN_URL", self.chapa_return_url),
@@ -84,6 +96,11 @@ class Settings(BaseSettings):
         if self.access_token_expire_minutes <= 0:
             raise ValueError(
                 "Access token expiration must be greater than zero."
+            )
+
+        if self.machine_heartbeat_timeout_seconds <= 0:
+            raise ValueError(
+                "Machine heartbeat timeout must be greater than zero."
             )
 
         return self
