@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, Info, Mail, MapPin, ShoppingBag, Store } from "lucide-react";
+import { ArrowLeft, Info, Mail, MapPin, ShoppingBag, Store, Tag } from "lucide-react";
 import { useCart } from "./context/CartContext";
 import WelcomePage from "./pages/WelcomePage";
 import StorePage from "./pages/StorePage";
@@ -16,13 +16,14 @@ import MachineAdminDashboardPage from "./pages/MachineAdminDashboardPage";
 import AboutPage from "./pages/AboutPage";
 import ContactPage from "./pages/ContactPage";
 import LocationsPage from "./pages/LocationsPage";
+import MachineSalesPage from "./pages/MachineSalesPage";
 
 export default function App() {
   const { itemCount, machine } = useCart();
   const location = useLocation();
   const navigate = useNavigate();
   const isCustomerFlow = ["/shop", "/checkout"].includes(location.pathname);
-  const isPublicInfoPage = ["/about", "/contact", "/locations"].includes(location.pathname);
+  const isPublicInfoPage = ["/", "/about", "/contact", "/locations", "/machines"].includes(location.pathname);
 
   useEffect(() => {
     if (!isCustomerFlow) return undefined;
@@ -55,6 +56,7 @@ export default function App() {
       <div className="kiosk-header-right">
         {isPublicInfoPage && <nav className="public-info-nav" aria-label="Company information">
           <Link to="/about"><Info size={15}/> About</Link>
+          <Link to="/machines"><Tag size={15}/> Machines</Link>
           <Link to="/locations"><MapPin size={15}/> Locations</Link>
           <Link to="/contact"><Mail size={15}/> Contact</Link>
         </nav>}
@@ -76,6 +78,7 @@ export default function App() {
       <Route path="/about" element={<AboutPage/>}/>
       <Route path="/contact" element={<ContactPage/>}/>
       <Route path="/locations" element={<LocationsPage/>}/>
+      <Route path="/machines" element={<MachineSalesPage/>}/>
       <Route path="/order/:orderId" element={<OrderProgressPage/>}/>
       <Route path="*" element={<NotFoundPage/>}/>
     </Routes></main>
