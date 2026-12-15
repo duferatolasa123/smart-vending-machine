@@ -47,6 +47,7 @@ def create_support_ticket(
         order_id=order.id,
         customer_name=ticket_data.customer_name.strip(),
         customer_email=str(ticket_data.customer_email).lower(),
+        customer_phone=ticket_data.customer_phone.strip(),
         issue_type=ticket_data.issue_type.strip().upper(),
         description=ticket_data.description.strip(),
         requested_amount=order.total_amount,

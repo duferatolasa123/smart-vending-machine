@@ -30,6 +30,7 @@ class SupportTicket(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     customer_name: Mapped[str] = mapped_column(String(150), nullable=False)
     customer_email: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    customer_phone: Mapped[str] = mapped_column(String(30), nullable=False)
     issue_type: Mapped[str] = mapped_column(String(40), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     requested_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)

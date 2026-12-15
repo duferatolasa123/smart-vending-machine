@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { LogOut, RefreshCw, ShieldCheck } from "lucide-react";
+import { Activity, ArrowDownToLine, Box, Clock3, LogOut, Package, RefreshCw } from "lucide-react";
 import { apiRequest } from "../services/api";
+import PortalSignIn from "../components/PortalSignIn";
 
 const OWNER_TOKEN_KEY = "smartvend-owner-token";
 
@@ -115,27 +116,60 @@ export default function OwnerDashboardPage() {
     setOrders([]);
   }
 
-  if (!token) return <section className="page admin-page">
-    <div className="admin-heading"><div><span className="eyebrow">OWNER ACCESS</span><h1>Manage your <em>machines.</em></h1><p>Sign in to view machines assigned to your account.</p></div><ShieldCheck size={32}/></div>
-    <form className="customer-details" onSubmit={login}>
-      <label>Email<input type="email" value={email} onChange={event => setEmail(event.target.value)} required /></label>
-      <label>Password<input type="password" value={password} onChange={event => setPassword(event.target.value)} required /></label>
-      {error && <p className="payment-error" role="alert">{error}</p>}
-      <button className="primary-touch-button" type="submit" disabled={busy}>{busy ? "SIGNING IN..." : "SIGN IN"}</button>
-    </form>
-  </section>;
+  if (!token) return <PortalSignIn
+    tone="owner"
+    eyebrow="MACHINE OWNER ACCESS"
+    title="Your machines,"
+    highlight="your way."
+    description="Manage the day-to-day details of the machines assigned to your account, from pricing and stock to recent orders."
+    email={email}
+    setEmail={setEmail}
+    password={password}
+    setPassword={setPassword}
+    error={error}
+    busy={busy}
+    onSubmit={login}
+    features={["Manage assigned machines only", "Update product pricing and stock", "Review recent machine orders"]}
+  />;
 
-  return <section className="page admin-page">
-    <div className="admin-heading"><div><span className="eyebrow">OWNER DASHBOARD</span><h1>Your <em>machines.</em></h1><p>Manage only machines assigned to your account.</p></div><button className="header-home" onClick={logout} aria-label="Sign out"><LogOut size={19}/></button></div>
-    {error && <p className="payment-error" role="alert">{error}</p>}
-    <div className="admin-grid">
-      {machines.map(machine => <button className="admin-stat" key={machine.id} onClick={() => setSelectedMachine(machine)}><small>{machine.machine_code}</small><strong>{machine.name}</strong><span>{machine.status} · {machine.lifecycle_status}</span></button>)}
-    </div>
-    {!machines.length && !busy && <div className="admin-notice"><h2>No assigned machines</h2><p>Your account does not have an active machine ownership record yet.</p></div>}
-    {selectedMachine && <div className="admin-notice"><div className="admin-heading"><div><h2>{selectedMachine.name}</h2><p>{selectedMachine.location_description || "No location recorded."}</p></div><button className="header-home" onClick={() => loadMachines()} aria-label="Refresh"><RefreshCw size={18}/></button></div>
-      <h3>Catalog and prices</h3>{catalog.length ? <ul>{catalog.map(item => <li key={item.product_id}>{item.name} — <input aria-label={`Price for ${item.name}`} type="number" min="0" step="0.01" value={catalogPrices[item.product_id] ?? item.price} onChange={event => setCatalogPrices(current => ({ ...current, [item.product_id]: event.target.value }))}/> ETB <button className="primary-button" onClick={() => updateCatalog(item)}>Save</button>{item.is_active ? "" : " (inactive)"}</li>)}</ul> : <p>No catalog products configured.</p>}
-      <h3>Inventory</h3>{inventory.length ? <ul>{inventory.map(record => { const slot = slots.find(item => item.id === record.machine_slot_id); return <li key={record.id}>{slot?.slot_code || "Slot"}: {record.quantity} available ({record.reserved_quantity} reserved) <input aria-label={`Adjust ${slot?.slot_code || "inventory"}`} type="number" value={adjustment[record.id] || ""} onChange={event => setAdjustment(current => ({ ...current, [record.id]: event.target.value }))}/><button className="primary-button" onClick={() => adjustInventory(record)}>Adjust</button></li>; })}</ul> : <p>No inventory records configured.</p>}
-      <h3>Recent orders</h3>{orders.length ? <ul>{orders.slice(0, 10).map(order => <li key={order.id}>{order.order_number} — {order.status} — ETB {Number(order.total_amount).toFixed(2)}</li>)}</ul> : <p>No orders for this machine.</p>}
-    </div>}
+  return <section className="page portal-page portal-dashboard portal-tone-owner">
+    <header className="portal-page-heading">
+      <div><span className="portal-eyebrow">OWNER WORKSPACE</span><h1>Your <em>machines.</em></h1><p>Manage pricing, stock, and order activity for machines assigned to you.</p></div>
+      <button className="portal-icon-action" onClick={logout} aria-label="Sign out"><LogOut size={17}/></button>
+    </header>
+    {error && <p className="portal-alert" role="alert">{error}</p>}
+    <div className="portal-section-heading"><div><span className="portal-eyebrow">YOUR FLEET</span><h2>Assigned machines</h2></div><span className="portal-section-count">{busy ? "Loading…" : `${machines.length} assigned`}</span></div>
+    {machines.length ? <div className="portal-machine-grid portal-owner-machine-grid">
+      {machines.map(machine => <button className={`portal-machine-card portal-machine-select ${selectedMachine?.id === machine.id ? "is-selected" : ""}`} key={machine.id} onClick={() => setSelectedMachine(machine)}>
+        <div className="portal-machine-card-top"><span className="portal-machine-symbol"><Package size={19}/></span><span className={`portal-status-pill ${machine.status === "online" ? "is-online" : "is-offline"}`}><i/>{machine.status || "unknown"}</span></div>
+        <span className="portal-machine-code">{machine.machine_code}</span><h3>{machine.name}</h3>
+        <p className="portal-machine-lifecycle">{String(machine.lifecycle_status || "status unavailable").replaceAll("_", " ")}</p>
+      </button>)}
+    </div> : !busy && <div className="portal-empty-state"><span><Package size={22}/></span><h2>No assigned machines</h2><p>Your account does not have an active machine ownership record yet.</p></div>}
+    {selectedMachine && <section className="portal-workspace-panel">
+      <header className="portal-workspace-heading"><div><span className="portal-eyebrow">MACHINE WORKSPACE</span><h2>{selectedMachine.name}</h2><p>{selectedMachine.location_description || "No location recorded."}</p></div><button className="portal-icon-action" onClick={() => loadMachines()} aria-label="Refresh assigned machines" disabled={busy}><RefreshCw size={17}/></button></header>
+      <div className="portal-quick-metrics">
+        <article><span><Package size={16}/></span><div><small>CATALOG ITEMS</small><b>{catalog.length}</b></div></article>
+        <article><span><Box size={16}/></span><div><small>INVENTORY SLOTS</small><b>{inventory.length}</b></div></article>
+        <article><span><Activity size={16}/></span><div><small>RECENT ORDERS</small><b>{orders.length}</b></div></article>
+      </div>
+      <div className="portal-data-grid">
+        <section className="portal-data-panel"><header><div><h3>Catalog &amp; pricing</h3><p>Adjust prices for this machine.</p></div></header>
+          {catalog.length ? <div className="portal-record-list">{catalog.map(item => <article className="portal-record-row" key={item.product_id}>
+            <div className="portal-record-main"><strong>{item.name}</strong><span className={`portal-status-pill ${item.is_active ? "is-online" : "is-offline"}`}>{item.is_active ? "Active" : "Inactive"}</span></div>
+            <div className="portal-inline-edit"><label className="portal-visually-hidden" htmlFor={`owner-price-${item.product_id}`}>Price for {item.name}</label><input id={`owner-price-${item.product_id}`} type="number" min="0" step="0.01" value={catalogPrices[item.product_id] ?? item.price} onChange={event => setCatalogPrices(current => ({ ...current, [item.product_id]: event.target.value }))}/><span>ETB</span><button type="button" className="portal-small-button" onClick={() => updateCatalog(item)}>Save</button></div>
+          </article>)}</div> : <p className="portal-panel-empty">No catalog products configured.</p>}
+        </section>
+        <section className="portal-data-panel"><header><div><h3>Inventory</h3><p>Record stock adjustments by slot.</p></div></header>
+          {inventory.length ? <div className="portal-record-list">{inventory.map(record => { const slot = slots.find(item => item.id === record.machine_slot_id); return <article className="portal-record-row" key={record.id}>
+            <div className="portal-record-main"><strong>{slot?.slot_code || "Slot"}</strong><span>{record.quantity} available · {record.reserved_quantity} reserved</span></div>
+            <div className="portal-inline-edit"><label className="portal-visually-hidden" htmlFor={`owner-stock-${record.id}`}>Quantity adjustment for {slot?.slot_code || "inventory"}</label><input id={`owner-stock-${record.id}`} type="number" value={adjustment[record.id] || ""} onChange={event => setAdjustment(current => ({ ...current, [record.id]: event.target.value }))}/><button type="button" className="portal-small-button" onClick={() => adjustInventory(record)}><ArrowDownToLine size={14}/> Adjust</button></div>
+          </article>; })}</div> : <p className="portal-panel-empty">No inventory records configured.</p>}
+        </section>
+        <section className="portal-data-panel portal-orders-panel"><header><div><h3>Recent orders</h3><p>Latest customer orders for this machine.</p></div><Clock3 size={17}/></header>
+          {orders.length ? <div className="portal-record-list">{orders.slice(0, 10).map(order => <article className="portal-order-row" key={order.id}><div><strong>{order.order_number}</strong><span>{String(order.status).replaceAll("_", " ")}</span></div><b>ETB {Number(order.total_amount).toFixed(2)}</b></article>)}</div> : <p className="portal-panel-empty">No orders for this machine yet.</p>}
+        </section>
+      </div>
+    </section>}
   </section>;
 }

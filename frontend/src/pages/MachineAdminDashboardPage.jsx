@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { LogOut, RefreshCw, ShieldCheck } from "lucide-react";
+import { Activity, ArrowUpRight, Box, LogOut, Package, RefreshCw, ShieldCheck } from "lucide-react";
 import { apiRequest } from "../services/api";
+import PortalSignIn from "../components/PortalSignIn";
 
 const TOKEN_KEY = "smartvend-machine-admin-token";
 
@@ -62,7 +63,45 @@ export default function MachineAdminDashboardPage() {
     setSelected(null);
   }
 
-  if (!token) return <section className="page admin-page"><div className="admin-heading"><div><span className="eyebrow">MACHINE ADMIN ACCESS</span><h1>Assigned <em>machines.</em></h1><p>Sign in to manage only machines delegated to you.</p></div><ShieldCheck size={32}/></div><form className="customer-details" onSubmit={login}><label>Email<input type="email" value={email} onChange={event => setEmail(event.target.value)} required /></label><label>Password<input type="password" value={password} onChange={event => setPassword(event.target.value)} required /></label>{error && <p className="payment-error" role="alert">{error}</p>}<button className="primary-touch-button" type="submit" disabled={busy}>{busy ? "SIGNING IN..." : "SIGN IN"}</button></form></section>;
+  if (!token) return <PortalSignIn
+    tone="machine-admin"
+    eyebrow="MACHINE ADMIN ACCESS"
+    title="Focused access for"
+    highlight="your shift."
+    description="Open the machines delegated to you and work within the permissions granted by the owner."
+    email={email}
+    setEmail={setEmail}
+    password={password}
+    setPassword={setPassword}
+    error={error}
+    busy={busy}
+    onSubmit={login}
+    features={["Only assigned machines are visible", "Access follows your granted permissions", "Machine owners retain control"]}
+  />;
 
-  return <section className="page admin-page"><div className="admin-heading"><div><span className="eyebrow">MACHINE ADMIN</span><h1>Delegated <em>access.</em></h1><p>You can access only assigned machines and granted permissions.</p></div><div><button className="header-home" onClick={() => loadMachines()} aria-label="Refresh"><RefreshCw size={18}/></button><button className="header-home" onClick={logout} aria-label="Sign out"><LogOut size={18}/></button></div></div>{error && <p className="payment-error" role="alert">{error}</p>}<div className="admin-grid">{machines.map(machine => <button className="admin-stat" key={machine.id} onClick={() => setSelected(machine)}><small>{machine.machine_code}</small><strong>{machine.name}</strong><span>{machine.status} · {machine.lifecycle_status}</span><small>{machine.permissions.join(", ")}</small></button>)}</div>{!machines.length && !busy && <div className="admin-notice"><h2>No active assignments</h2><p>Your account has no active machine assignments.</p></div>}{selected && <div className="admin-notice"><h2>{selected.name}</h2><p>Permissions: {selected.permissions.join(", ")}</p>{selected.permissions.includes("catalog:read") ? <><h3>Catalog</h3>{catalog.length ? <ul>{catalog.map(item => <li key={item.product_id}>{item.name} — ETB {Number(item.price).toFixed(2)}</li>)}</ul> : <p>No catalog configured.</p>}</> : <p>Catalog access has not been granted.</p>}</div>}</section>;
+  return <section className="page portal-page portal-dashboard portal-tone-machine-admin">
+    <header className="portal-page-heading">
+      <div><span className="portal-eyebrow">MACHINE ADMIN WORKSPACE</span><h1>Delegated <em>access.</em></h1><p>Work only with the machines and capabilities assigned to your account.</p></div>
+      <div className="portal-heading-actions"><button className="portal-icon-action" onClick={() => loadMachines()} aria-label="Refresh assigned machines" disabled={busy}><RefreshCw size={17}/></button><button className="portal-icon-action" onClick={logout} aria-label="Sign out"><LogOut size={17}/></button></div>
+    </header>
+    {error && <p className="portal-alert" role="alert">{error}</p>}
+    <div className="portal-section-heading"><div><span className="portal-eyebrow">ASSIGNMENTS</span><h2>Machines you can access</h2></div><span className="portal-section-count">{busy ? "Loading…" : `${machines.length} assigned`}</span></div>
+    {machines.length ? <div className="portal-machine-grid portal-owner-machine-grid">
+      {machines.map(machine => <button className={`portal-machine-card portal-machine-select ${selected?.id === machine.id ? "is-selected" : ""}`} key={machine.id} onClick={() => setSelected(machine)}>
+        <div className="portal-machine-card-top"><span className="portal-machine-symbol"><Activity size={19}/></span><span className={`portal-status-pill ${machine.status === "online" ? "is-online" : "is-offline"}`}><i/>{machine.status || "unknown"}</span></div>
+        <span className="portal-machine-code">{machine.machine_code}</span><h3>{machine.name}</h3>
+        <p className="portal-machine-lifecycle">{String(machine.lifecycle_status || "status unavailable").replaceAll("_", " ")}</p>
+        <div className="portal-permission-chips">{machine.permissions.map(permission => <span key={permission}>{permission.replaceAll(":", " · ")}</span>)}</div>
+      </button>)}
+    </div> : !busy && <div className="portal-empty-state"><span><Activity size={22}/></span><h2>No active assignments</h2><p>Your account has no active machine assignments.</p></div>}
+    {selected && <section className="portal-workspace-panel">
+      <header className="portal-workspace-heading"><div><span className="portal-eyebrow">ASSIGNED MACHINE</span><h2>{selected.name}</h2><p>{selected.machine_code} · {String(selected.lifecycle_status || "status unavailable").replaceAll("_", " ")}</p></div><span className={`portal-status-pill ${selected.status === "online" ? "is-online" : "is-offline"}`}><i/>{selected.status || "unknown"}</span></header>
+      <div className="portal-detail-banner"><span className="portal-metric-icon"><Box size={19}/></span><div><strong>Permission scope</strong><p>Your available tools are based on this assignment and can be changed by the machine owner.</p></div></div>
+      <div className="portal-section-heading portal-inner-section-heading"><div><span className="portal-eyebrow">CURRENT ACCESS</span><h2>Granted permissions</h2></div></div>
+      <div className="portal-permission-list">{selected.permissions.map(permission => <span key={permission} className="portal-permission-item"><ShieldCheck size={15}/>{permission.replaceAll(":", " · ")}</span>)}</div>
+      <section className="portal-data-panel portal-machine-admin-catalog"><header><div><h3>Product catalog</h3><p>Read-only product and pricing information for this machine.</p></div><Package size={17}/></header>
+        {!selected.permissions.includes("catalog:read") ? <p className="portal-panel-empty">Catalog access has not been granted for this assignment.</p> : catalog.length ? <div className="portal-record-list">{catalog.map(item => <article className="portal-record-row" key={item.product_id}><div className="portal-record-main"><strong>{item.name}</strong><span>{item.is_active ? "Available in catalog" : "Inactive"}</span></div><b className="portal-catalog-price">ETB {Number(item.price).toFixed(2)} <ArrowUpRight size={14}/></b></article>)}</div> : <p className="portal-panel-empty">No catalog products are configured.</p>}
+      </section>
+    </section>}
+  </section>;
 }

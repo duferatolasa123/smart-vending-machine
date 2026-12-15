@@ -219,8 +219,17 @@ def create_order(db: Session, order_data: OrderCreate) -> Order:
         order = Order(
             order_number=f"ORD-{uuid.uuid4().hex[:20].upper()}",
             machine_id=machine.id,
-            customer_name=order_data.customer_name.strip(),
-            customer_email=str(order_data.customer_email).strip().lower(),
+            customer_name=(
+                order_data.customer_name.strip()
+                if order_data.customer_name
+                else None
+            ),
+            customer_email=(
+                str(order_data.customer_email).strip().lower()
+                if order_data.customer_email
+                else None
+            ),
+            customer_phone=order_data.customer_phone.strip(),
             status="PENDING_PAYMENT",
             subtotal=subtotal,
             total_amount=subtotal,

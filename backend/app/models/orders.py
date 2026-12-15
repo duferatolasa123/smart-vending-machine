@@ -60,6 +60,10 @@ class Order(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         String(255), nullable=True, index=True,
     )
 
+    customer_phone: Mapped[str | None] = mapped_column(
+        String(30), nullable=True,
+    )
+
     order_type: Mapped[str] = mapped_column(
         String(30), default="PRODUCT", nullable=False,
     )

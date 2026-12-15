@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Activity, LogOut, RefreshCw, ShieldCheck, Tag } from "lucide-react";
+import { Activity, ArrowUpRight, Building2, Clock3, LifeBuoy, LogOut, RefreshCw, Tag } from "lucide-react";
 import { Link } from "react-router-dom";
 import { apiRequest } from "../services/api";
+import PortalSignIn from "../components/PortalSignIn";
 
 const COMPANY_TOKEN_KEY = "smartvend-company-token";
 
@@ -53,22 +54,51 @@ export default function CompanyDashboardPage() {
     setMachines([]);
   }
 
-  if (!token) return <section className="page admin-page">
-    <div className="admin-heading"><div><span className="eyebrow">COMPANY ACCESS</span><h1>Monitor your <em>fleet.</em></h1><p>Sign in to view technical machine status.</p></div><ShieldCheck size={32}/></div>
-    <form className="customer-details" onSubmit={login}>
-      <label>Email<input type="email" value={email} onChange={event => setEmail(event.target.value)} required /></label>
-      <label>Password<input type="password" value={password} onChange={event => setPassword(event.target.value)} required /></label>
-      {error && <p className="payment-error" role="alert">{error}</p>}
-      <button className="primary-touch-button" type="submit" disabled={busy}>{busy ? "SIGNING IN..." : "SIGN IN"}</button>
-    </form>
-  </section>;
+  if (!token) return <PortalSignIn
+    tone="company"
+    eyebrow="COMPANY ACCESS"
+    title="A clearer view of your"
+    highlight="fleet."
+    description="Monitor machine health, review service signals, and keep your vending operation moving from one secure workspace."
+    email={email}
+    setEmail={setEmail}
+    password={password}
+    setPassword={setPassword}
+    error={error}
+    busy={busy}
+    onSubmit={login}
+    features={["Live machine health at a glance", "Separate controls for sold machines", "Secure, role-based access"]}
+  />;
 
-  return <section className="page admin-page">
-    <div className="admin-heading"><div><span className="eyebrow">COMPANY STATUS</span><h1>Machine <em>health.</em></h1><p>Technical visibility only. Sold machines remain owner-controlled.</p></div><div className="company-actions"><Link className="secondary-touch-button" to="/company/machine-sales"><Tag size={16}/> MACHINE SALES</Link><button className="header-home" onClick={() => loadStatus()} aria-label="Refresh"><RefreshCw size={18}/></button><button className="header-home" onClick={logout} aria-label="Sign out"><LogOut size={18}/></button></div></div>
-    {error && <p className="payment-error" role="alert">{error}</p>}
-    <div className="admin-grid">
-      {machines.map(machine => <article className="admin-stat" key={machine.id}><span className="stat-icon"><Activity size={20}/></span><small>{machine.machine_code}</small><strong>{machine.name}</strong><span>{machine.status} · {machine.lifecycle_status}</span><small>Firmware: {machine.firmware_version || "Unknown"}</small><small>Last seen: {machine.last_seen_at ? new Date(machine.last_seen_at).toLocaleString() : "Never"}</small></article>)}
+  const onlineCount = machines.filter(machine => machine.status === "online").length;
+  const attentionCount = machines.length - onlineCount;
+
+  return <section className="page portal-page portal-dashboard portal-tone-company">
+    <header className="portal-page-heading">
+      <div><span className="portal-eyebrow">COMPANY OPERATIONS</span><h1>Machine <em>health.</em></h1><p>Technical visibility across your active fleet. Sold machines remain owner-controlled.</p></div>
+      <div className="portal-heading-actions">
+        <Link className="portal-secondary-action" to="/company/machine-sales"><Tag size={16}/> Machine sales <ArrowUpRight size={14}/></Link>
+        <Link className="portal-secondary-action" to="/company/support"><LifeBuoy size={16}/> Support queue <ArrowUpRight size={14}/></Link>
+        <button className="portal-icon-action" onClick={() => loadStatus()} aria-label="Refresh machine status" disabled={busy}><RefreshCw size={17}/></button>
+        <button className="portal-icon-action" onClick={logout} aria-label="Sign out"><LogOut size={17}/></button>
+      </div>
+    </header>
+    {error && <p className="portal-alert" role="alert">{error}</p>}
+    <div className="portal-metric-grid">
+      <article className="portal-metric-card"><span className="portal-metric-icon"><Building2 size={19}/></span><small>ACTIVE FLEET</small><strong>{machines.length}</strong><span>machines in your company view</span></article>
+      <article className="portal-metric-card"><span className="portal-metric-icon portal-metric-success"><Activity size={19}/></span><small>ONLINE</small><strong>{onlineCount}</strong><span>reporting an online status</span></article>
+      <article className="portal-metric-card"><span className="portal-metric-icon portal-metric-warm"><Clock3 size={19}/></span><small>NEEDS ATTENTION</small><strong>{attentionCount}</strong><span>offline or not currently reporting</span></article>
     </div>
-    {!machines.length && !busy && <div className="admin-notice"><h2>No active machines</h2><p>No active company machines are currently available for technical status viewing.</p></div>}
+    <div className="portal-section-heading"><div><span className="portal-eyebrow">FLEET OVERVIEW</span><h2>Your machines</h2></div><span className="portal-section-count">{busy ? "Refreshing…" : `${machines.length} total`}</span></div>
+    {machines.length ? <div className="portal-machine-grid">
+      {machines.map(machine => <article className="portal-machine-card" key={machine.id}>
+        <div className="portal-machine-card-top"><span className="portal-machine-symbol"><Activity size={19}/></span><span className={`portal-status-pill ${machine.status === "online" ? "is-online" : "is-offline"}`}><i/>{machine.status || "unknown"}</span></div>
+        <span className="portal-machine-code">{machine.machine_code}</span>
+        <h3>{machine.name}</h3>
+        <p className="portal-machine-lifecycle">{String(machine.lifecycle_status || "status unavailable").replaceAll("_", " ")}</p>
+        <div className="portal-machine-meta"><span>Firmware</span><b>{machine.firmware_version || "Unknown"}</b></div>
+        <div className="portal-machine-meta"><span>Last seen</span><b>{machine.last_seen_at ? new Date(machine.last_seen_at).toLocaleString() : "Never"}</b></div>
+      </article>)}
+    </div> : !busy && <div className="portal-empty-state"><span><Building2 size={22}/></span><h2>No active machines</h2><p>No active company machines are currently available for technical status viewing.</p></div>}
   </section>;
 }

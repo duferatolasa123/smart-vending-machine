@@ -5,6 +5,7 @@ import { CartProvider } from "./context/CartContext";
 import App from "./App";
 import "./index.css";
 import "./kiosk.css";
+import "./portal.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
