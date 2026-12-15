@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, ShoppingBag, Store } from "lucide-react";
+import { ShoppingBag, Store } from "lucide-react";
 import { useCart } from "./context/CartContext";
 import AppNavigation from "./components/AppNavigation";
 import WelcomePage from "./pages/WelcomePage";
@@ -24,8 +24,19 @@ import SupportTicketsPage from "./pages/SupportTicketsPage";
 const KIOSK_MODE = import.meta.env.VITE_KIOSK_MODE === "true";
 
 function isKioskPath(pathname) {
-  return ["/", "/shop", "/checkout", "/payment", "/payment/result"].includes(pathname)
+  return ["/shop", "/checkout", "/payment", "/payment/result"].includes(pathname)
     || pathname.startsWith("/order/");
+}
+
+function isCustomerExperience(pathname) {
+  return ["/shop", "/checkout", "/payment", "/payment/result"].includes(pathname)
+    || pathname.startsWith("/order/");
+}
+
+function isWorkspacePage(pathname) {
+  return pathname === "/owner"
+    || pathname === "/machine-admin"
+    || pathname.startsWith("/company");
 }
 
 function readActiveOrder() {
@@ -59,6 +70,9 @@ export default function App() {
     ? `/payment?orderId=${encodeURIComponent(activeOrder.orderId)}`
     : "/checkout";
   const transactionLocked = transactionLock && !isTransactionPath(location.pathname);
+  const customerExperience = isCustomerExperience(location.pathname);
+  const workspacePage = isWorkspacePage(location.pathname);
+  const isolatedPage = KIOSK_MODE || customerExperience || workspacePage || location.pathname === "/owner/activate";
 
   useEffect(() => {
     if (!isCustomerFlow) return undefined;
@@ -87,16 +101,17 @@ export default function App() {
 
   return <div className="app-shell kiosk-shell">
     <header className="kiosk-topbar">
-      <Link className="brand" to={transactionLock ? transactionTarget : "/"}><span className="brand-mark"><Store size={22}/></span><span>SMART<span className="brand-accent">VEND</span></span></Link>
+      {isolatedPage
+        ? <div className="brand" aria-label="SMARTVEND"><span className="brand-mark"><Store size={22}/></span><span>SMART<span className="brand-accent">VEND</span></span></div>
+        : <Link className="brand" to="/"><span className="brand-mark"><Store size={22}/></span><span>SMART<span className="brand-accent">VEND</span></span></Link>}
       <div className="kiosk-header-right">
-        <AppNavigation hidden={KIOSK_MODE || transactionLock} />
-        {machine && <span className={`machine-status ${machine.status === "online" ? "online" : "offline"}`}><i/>{machine.status === "online" ? "Machine online" : "Machine unavailable"}</span>}
+        <AppNavigation hidden={isolatedPage || transactionLock} />
+        {customerExperience && machine && <span className={`machine-status ${machine.status === "online" ? "online" : "offline"}`}><i/>{machine.status === "online" ? "Machine online" : "Machine unavailable"}</span>}
         {location.pathname === "/shop" && <button className="header-cart" onClick={() => { sessionStorage.setItem("smartvend-checkout-started", "true"); navigate("/checkout"); }}><ShoppingBag size={19}/><span>Cart</span><b>{itemCount}</b></button>}
-        {location.pathname === "/shop" && !transactionLock && <button className="header-home" onClick={() => navigate("/")} aria-label="Back to welcome"><ArrowLeft size={20}/></button>}
       </div>
     </header>
-    <main className="kiosk-main">{kioskLocked ? <Navigate to="/" replace /> : transactionLocked ? <Navigate to={transactionTarget} replace /> : <Routes>
-      <Route path="/" element={<WelcomePage/>}/>
+    <main className="kiosk-main">{kioskLocked ? <Navigate to="/shop" replace /> : transactionLocked ? <Navigate to={transactionTarget} replace /> : <Routes>
+      <Route path="/" element={KIOSK_MODE ? <Navigate to="/shop" replace /> : <WelcomePage/>}/>
       <Route path="/shop" element={<StorePage/>}/>
       <Route path="/checkout" element={<CheckoutPage/>}/>
       <Route path="/payment" element={<PaymentPage/>}/>
@@ -114,6 +129,6 @@ export default function App() {
       <Route path="/order/:orderId" element={<OrderProgressPage/>}/>
       <Route path="*" element={<NotFoundPage/>}/>
     </Routes>}</main>
-    <footer className="kiosk-footer"><span>SMARTVEND · CASHLESS PICKUP</span><span>{machine?.machine_code || "Vending machine"} · Secure Chapa checkout</span></footer>
+    {!isolatedPage && <footer className="company-site-footer"><span>SMARTVEND · Smart retail, thoughtfully connected.</span><div><Link to="/machines">Machines</Link><Link to="/about">About</Link><Link to="/contact">Contact</Link></div><span>© {new Date().getFullYear()} SMARTVEND</span></footer>}
   </div>;
 }

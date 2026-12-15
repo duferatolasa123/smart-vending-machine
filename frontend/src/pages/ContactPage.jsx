@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 
 export default function ContactPage() {
   return <section className="public-info-page public-info-narrow">
-    <Link className="public-info-back" to="/"><ArrowLeft size={16}/> Back to store</Link>
+    <Link className="public-info-back" to="/"><ArrowLeft size={16}/> Back to home</Link>
     <span className="public-info-kicker"><MessageCircle size={15}/> GET IN TOUCH</span>
     <h1>We are here to <em>help.</em></h1>
     <p className="public-info-lead">Have a question about a machine, a product, or an order? Contact the SMARTVEND team and we will help you find the right next step.</p>

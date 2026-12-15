@@ -58,7 +58,7 @@ export default function StorePage() {
   return <section className="catalogue-screen kiosk-store-minimal">
     <div className="catalogue-heading"><h1>Choose a treat</h1></div>
     {loading && <div className="catalogue-message">Loading...</div>}
-    {!loading && catalogError && <div className="catalogue-message"><strong>{catalogError}</strong><Link to="/" className="secondary-touch-button">Back</Link></div>}
+    {!loading && catalogError && <div className="catalogue-message"><strong>{catalogError}</strong><button type="button" className="secondary-touch-button" onClick={() => window.location.reload()}>TRY AGAIN</button></div>}
     {!loading && !catalogError && products.length > 0 && <div className="kiosk-product-grid">{products.map(product => <ProductCard key={`${product.product_id}-${product.machine_slot_id}`} product={product} onAdd={addItem}/>)}</div>}
     {!loading && !catalogError && products.length === 0 && <div className="catalogue-message"><strong>No products available</strong></div>}
     {itemCount > 0 && <Link className="cart-dock kiosk-cart-dock" to="/checkout" onClick={() => sessionStorage.setItem("smartvend-checkout-started", "true")}><span className="cart-dock-icon"><ShoppingBag size={21}/><i>{itemCount}</i></span><strong>ETB {total.toFixed(0)}</strong><span className="cart-dock-action">VIEW CART <ArrowRight size={17}/></span></Link>}
