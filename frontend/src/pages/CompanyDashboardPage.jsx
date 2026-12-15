@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Activity, ArrowUpRight, Building2, Clock3, LifeBuoy, LogOut, RefreshCw, Tag } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Activity, Building2, Clock3, LogOut, RefreshCw } from "lucide-react";
 import { apiRequest } from "../services/api";
 import PortalSignIn from "../components/PortalSignIn";
+import { CompanyNavigation } from "../components/PortalNavigation";
 
 const COMPANY_TOKEN_KEY = "smartvend-company-token";
 
@@ -77,12 +77,11 @@ export default function CompanyDashboardPage() {
     <header className="portal-page-heading">
       <div><span className="portal-eyebrow">COMPANY OPERATIONS</span><h1>Machine <em>health.</em></h1><p>Technical visibility across your active fleet. Sold machines remain owner-controlled.</p></div>
       <div className="portal-heading-actions">
-        <Link className="portal-secondary-action" to="/company/machine-sales"><Tag size={16}/> Machine sales <ArrowUpRight size={14}/></Link>
-        <Link className="portal-secondary-action" to="/company/support"><LifeBuoy size={16}/> Support queue <ArrowUpRight size={14}/></Link>
         <button className="portal-icon-action" onClick={() => loadStatus()} aria-label="Refresh machine status" disabled={busy}><RefreshCw size={17}/></button>
         <button className="portal-icon-action" onClick={logout} aria-label="Sign out"><LogOut size={17}/></button>
       </div>
     </header>
+    <CompanyNavigation />
     {error && <p className="portal-alert" role="alert">{error}</p>}
     <div className="portal-metric-grid">
       <article className="portal-metric-card"><span className="portal-metric-icon"><Building2 size={19}/></span><small>ACTIVE FLEET</small><strong>{machines.length}</strong><span>machines in your company view</span></article>

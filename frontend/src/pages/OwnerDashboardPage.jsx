@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Activity, ArrowDownToLine, Box, Clock3, LogOut, Package, RefreshCw } from "lucide-react";
 import { apiRequest } from "../services/api";
 import PortalSignIn from "../components/PortalSignIn";
+import { OWNER_NAV_ITEMS, SectionNavigation } from "../components/PortalNavigation";
 
 const OWNER_TOKEN_KEY = "smartvend-owner-token";
 
@@ -137,8 +138,9 @@ export default function OwnerDashboardPage() {
       <div><span className="portal-eyebrow">OWNER WORKSPACE</span><h1>Your <em>machines.</em></h1><p>Manage pricing, stock, and order activity for machines assigned to you.</p></div>
       <button className="portal-icon-action" onClick={logout} aria-label="Sign out"><LogOut size={17}/></button>
     </header>
+    <SectionNavigation label="OWNER WORKSPACE" items={selectedMachine ? OWNER_NAV_ITEMS : OWNER_NAV_ITEMS.slice(0, 1)} />
     {error && <p className="portal-alert" role="alert">{error}</p>}
-    <div className="portal-section-heading"><div><span className="portal-eyebrow">YOUR FLEET</span><h2>Assigned machines</h2></div><span className="portal-section-count">{busy ? "Loading…" : `${machines.length} assigned`}</span></div>
+    <div className="portal-section-heading" id="owner-machines"><div><span className="portal-eyebrow">YOUR FLEET</span><h2>Assigned machines</h2></div><span className="portal-section-count">{busy ? "Loading…" : `${machines.length} assigned`}</span></div>
     {machines.length ? <div className="portal-machine-grid portal-owner-machine-grid">
       {machines.map(machine => <button className={`portal-machine-card portal-machine-select ${selectedMachine?.id === machine.id ? "is-selected" : ""}`} key={machine.id} onClick={() => setSelectedMachine(machine)}>
         <div className="portal-machine-card-top"><span className="portal-machine-symbol"><Package size={19}/></span><span className={`portal-status-pill ${machine.status === "online" ? "is-online" : "is-offline"}`}><i/>{machine.status || "unknown"}</span></div>
@@ -154,19 +156,19 @@ export default function OwnerDashboardPage() {
         <article><span><Activity size={16}/></span><div><small>RECENT ORDERS</small><b>{orders.length}</b></div></article>
       </div>
       <div className="portal-data-grid">
-        <section className="portal-data-panel"><header><div><h3>Catalog &amp; pricing</h3><p>Adjust prices for this machine.</p></div></header>
+        <section className="portal-data-panel" id="owner-pricing"><header><div><h3>Catalog &amp; pricing</h3><p>Adjust prices for this machine.</p></div></header>
           {catalog.length ? <div className="portal-record-list">{catalog.map(item => <article className="portal-record-row" key={item.product_id}>
             <div className="portal-record-main"><strong>{item.name}</strong><span className={`portal-status-pill ${item.is_active ? "is-online" : "is-offline"}`}>{item.is_active ? "Active" : "Inactive"}</span></div>
             <div className="portal-inline-edit"><label className="portal-visually-hidden" htmlFor={`owner-price-${item.product_id}`}>Price for {item.name}</label><input id={`owner-price-${item.product_id}`} type="number" min="0" step="0.01" value={catalogPrices[item.product_id] ?? item.price} onChange={event => setCatalogPrices(current => ({ ...current, [item.product_id]: event.target.value }))}/><span>ETB</span><button type="button" className="portal-small-button" onClick={() => updateCatalog(item)}>Save</button></div>
           </article>)}</div> : <p className="portal-panel-empty">No catalog products configured.</p>}
         </section>
-        <section className="portal-data-panel"><header><div><h3>Inventory</h3><p>Record stock adjustments by slot.</p></div></header>
+        <section className="portal-data-panel" id="owner-inventory"><header><div><h3>Inventory</h3><p>Record stock adjustments by slot.</p></div></header>
           {inventory.length ? <div className="portal-record-list">{inventory.map(record => { const slot = slots.find(item => item.id === record.machine_slot_id); return <article className="portal-record-row" key={record.id}>
             <div className="portal-record-main"><strong>{slot?.slot_code || "Slot"}</strong><span>{record.quantity} available · {record.reserved_quantity} reserved</span></div>
             <div className="portal-inline-edit"><label className="portal-visually-hidden" htmlFor={`owner-stock-${record.id}`}>Quantity adjustment for {slot?.slot_code || "inventory"}</label><input id={`owner-stock-${record.id}`} type="number" value={adjustment[record.id] || ""} onChange={event => setAdjustment(current => ({ ...current, [record.id]: event.target.value }))}/><button type="button" className="portal-small-button" onClick={() => adjustInventory(record)}><ArrowDownToLine size={14}/> Adjust</button></div>
           </article>; })}</div> : <p className="portal-panel-empty">No inventory records configured.</p>}
         </section>
-        <section className="portal-data-panel portal-orders-panel"><header><div><h3>Recent orders</h3><p>Latest customer orders for this machine.</p></div><Clock3 size={17}/></header>
+        <section className="portal-data-panel portal-orders-panel" id="owner-orders"><header><div><h3>Recent orders</h3><p>Latest customer orders for this machine.</p></div><Clock3 size={17}/></header>
           {orders.length ? <div className="portal-record-list">{orders.slice(0, 10).map(order => <article className="portal-order-row" key={order.id}><div><strong>{order.order_number}</strong><span>{String(order.status).replaceAll("_", " ")}</span></div><b>ETB {Number(order.total_amount).toFixed(2)}</b></article>)}</div> : <p className="portal-panel-empty">No orders for this machine yet.</p>}
         </section>
       </div>

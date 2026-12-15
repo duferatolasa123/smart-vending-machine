@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, CheckCircle2, Clock3, CreditCard, LifeBuoy, LogOut, RefreshCw, Search, ShieldCheck, TicketCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { apiRequest } from "../services/api";
+import { CompanyNavigation } from "../components/PortalNavigation";
 
 const TOKEN_KEY = "smartvend-company-token";
 const STATUSES = ["OPEN", "UNDER_REVIEW", "REFUND_PENDING", "REFUNDED", "REJECTED"];
@@ -117,11 +118,11 @@ export default function SupportTicketsPage() {
     <header className="portal-page-heading">
       <div><span className="portal-eyebrow">CUSTOMER CARE · CASE MANAGEMENT</span><h1>Support <em>desk.</em></h1><p>Review paid-order issues, document decisions, and record verified refund outcomes.</p></div>
       <div className="portal-heading-actions">
-        <Link className="portal-secondary-action" to="/company"><ArrowLeft size={15}/> Fleet overview</Link>
         <button className="portal-icon-action" onClick={loadTickets} aria-label="Refresh support tickets" disabled={busy}><RefreshCw size={17}/></button>
         <button className="portal-icon-action" onClick={logout} aria-label="Sign out"><LogOut size={17}/></button>
       </div>
     </header>
+    <CompanyNavigation />
 
     {error && <p className="portal-alert" role="alert">{error}</p>}
     {notice && <p className="portal-success" role="status"><CheckCircle2 size={18}/>{notice}</p>}

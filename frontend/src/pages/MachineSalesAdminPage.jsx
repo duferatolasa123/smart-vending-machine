@@ -1,7 +1,8 @@
-import { ArrowLeft, BadgeCheck, LifeBuoy, LogOut, Plus, Save, Tag } from "lucide-react";
+import { ArrowLeft, BadgeCheck, LogOut, Plus, Save, Tag } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiRequest } from "../services/api";
+import { CompanyNavigation } from "../components/PortalNavigation";
 
 const TOKEN_KEY = "smartvend-company-token";
 const emptyForm = { model_code: "", name: "", description: "", price: "", currency: "ETB", image_key: "smartvend-compact", specifications: "" };
@@ -41,9 +42,10 @@ export default function MachineSalesAdminPage() {
 
   return <section className="page portal-page portal-dashboard portal-tone-company">
     <header className="portal-page-heading">
-      <div><Link className="portal-secondary-action portal-back-action" to="/company"><ArrowLeft size={15}/> Company dashboard</Link><span className="portal-eyebrow portal-sales-kicker"><Tag size={13}/> MACHINE SALES MANAGEMENT</span><h1>Prepare machines for <em>sale.</em></h1><p>Add the model, price, imagery, and specifications customers need to make a confident decision.</p></div>
-      <div className="portal-heading-actions"><Link className="portal-secondary-action" to="/company/support"><LifeBuoy size={16}/> Support queue</Link><button className="portal-icon-action" onClick={() => { sessionStorage.removeItem(TOKEN_KEY); window.location.href = "/company"; }} aria-label="Sign out"><LogOut size={17}/></button></div>
+      <div><span className="portal-eyebrow portal-sales-kicker"><Tag size={13}/> MACHINE SALES MANAGEMENT</span><h1>Prepare machines for <em>sale.</em></h1><p>Add the model, price, imagery, and specifications customers need to make a confident decision.</p></div>
+      <div className="portal-heading-actions"><button className="portal-icon-action" onClick={() => { sessionStorage.removeItem(TOKEN_KEY); window.location.href = "/company"; }} aria-label="Sign out"><LogOut size={17}/></button></div>
     </header>
+    <CompanyNavigation />
     {error && <p className="portal-alert" role="alert">{error}</p>}{message && <p className="portal-success" role="status"><BadgeCheck size={18}/>{message}</p>}
     <div className="portal-sales-layout">
       <form className="portal-data-panel portal-sales-form" onSubmit={saveListing}>
