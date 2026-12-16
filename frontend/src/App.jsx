@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { ShoppingBag, Store } from "lucide-react";
+import { ShoppingBag, Store, X } from "lucide-react";
 import { useCart } from "./context/CartContext";
 import AppNavigation from "./components/AppNavigation";
 import WelcomePage from "./pages/WelcomePage";
@@ -53,7 +53,7 @@ function isTransactionPath(pathname) {
 }
 
 export default function App() {
-  const { itemCount, machine } = useCart();
+  const { itemCount, machine, clearCart } = useCart();
   const location = useLocation();
   const navigate = useNavigate();
   const isCustomerFlow = ["/shop", "/checkout"].includes(location.pathname);
@@ -73,6 +73,19 @@ export default function App() {
   const customerExperience = isCustomerExperience(location.pathname);
   const workspacePage = isWorkspacePage(location.pathname);
   const isolatedPage = KIOSK_MODE || customerExperience || workspacePage || location.pathname === "/owner/activate";
+
+  function cancelPurchase() {
+    const hasActiveOrder = Boolean(readActiveOrder()?.orderId)
+      || sessionStorage.getItem("smartvend-checkout-busy") === "true";
+    if (hasActiveOrder && !window.confirm("A payment or machine order may already be in progress and cannot be cancelled here. Return to product selection anyway?")) {
+      return;
+    }
+    clearCart();
+    sessionStorage.removeItem("smartvend-active-order");
+    sessionStorage.removeItem("smartvend-checkout-started");
+    sessionStorage.removeItem("smartvend-checkout-busy");
+    navigate("/shop", { replace: true });
+  }
 
   useEffect(() => {
     if (!isCustomerFlow) return undefined;
@@ -108,6 +121,7 @@ export default function App() {
         <AppNavigation hidden={isolatedPage || transactionLock} />
         {customerExperience && machine && <span className={`machine-status ${machine.status === "online" ? "online" : "offline"}`}><i/>{machine.status === "online" ? "Machine online" : "Machine unavailable"}</span>}
         {location.pathname === "/shop" && <button className="header-cart" onClick={() => { sessionStorage.setItem("smartvend-checkout-started", "true"); navigate("/checkout"); }}><ShoppingBag size={19}/><span>Cart</span><b>{itemCount}</b></button>}
+        {customerExperience && <button className="cancel-flow-button" type="button" onClick={cancelPurchase} aria-label="Cancel purchase and return to product selection"><X size={17}/><span>Cancel</span></button>}
       </div>
     </header>
     <main className="kiosk-main">{kioskLocked ? <Navigate to="/shop" replace /> : transactionLocked ? <Navigate to={transactionTarget} replace /> : <Routes>
