@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
 from app.models.admins import Admin
@@ -18,6 +18,8 @@ from app.schemas.machine import (
     CompanyAdminResponse,
     CompanyAvailableMachineResponse,
     CompanyMachineStatusResponse,
+    CompanyMachineOwnerRequest,
+    CompanyMachineOwnerResponse,
     MachineCredentialResponse,
 )
 from app.security.dependencies import (
@@ -27,6 +29,8 @@ from app.security.dependencies import (
 )
 from app.schemas.admin import CompanyAdminCreate
 from app.security.password import hash_password
+from app.services.ownership_activation_service import provision_activation_account, OwnershipActivationError
+from app.services.owner_activation_email_service import send_owner_activation_email
 from app.services.machine_connectivity_service import mark_stale_machines_offline
 
 
@@ -160,6 +164,148 @@ def create_company_admin(
         assignment_status=assignment.status,
         created_at=new_admin.created_at,
         updated_at=new_admin.updated_at,
+    )
+
+
+@router.get("/ownership", response_model=list[CompanyMachineOwnerResponse])
+def list_machine_ownership(
+    db: Session = Depends(get_db),
+    _current_admin: Admin = Depends(require_company_admin),
+) -> list[CompanyMachineOwnerResponse]:
+    machines = db.scalars(select(Machine).where(Machine.is_active.is_(True)).order_by(Machine.name.asc())).all()
+    ownerships = db.scalars(
+        select(MachineOwnership)
+        .options(selectinload(MachineOwnership.owner))
+        .where(MachineOwnership.status.in_(("PENDING", "ACTIVE", "TRANSFER_PENDING")))
+    ).all()
+    by_machine = {ownership.machine_id: ownership for ownership in ownerships}
+    return [CompanyMachineOwnerResponse(
+        machine_id=machine.id,
+        machine_code=machine.machine_code,
+        machine_name=machine.name,
+        owner_admin_id=by_machine[machine.id].owner_admin_id if machine.id in by_machine else None,
+        owner_name=by_machine[machine.id].owner.full_name if machine.id in by_machine else None,
+        owner_email=by_machine[machine.id].owner.email if machine.id in by_machine else None,
+        ownership_status=by_machine[machine.id].status if machine.id in by_machine else "AVAILABLE",
+        created_at=machine.created_at,
+        updated_at=machine.updated_at,
+    ) for machine in machines]
+
+
+@router.post("/machines/{machine_id}/owner", response_model=CompanyMachineOwnerResponse)
+def assign_machine_owner(
+    machine_id: UUID,
+    owner_data: CompanyMachineOwnerRequest,
+    db: Session = Depends(get_db),
+    current_admin: Admin = Depends(require_company_admin),
+) -> CompanyMachineOwnerResponse:
+    machine = db.get(Machine, machine_id)
+    if machine is None or not machine.is_active:
+        raise HTTPException(status_code=404, detail="Machine not found.")
+    existing = db.scalar(select(MachineOwnership).where(
+        MachineOwnership.machine_id == machine.id,
+        MachineOwnership.status.in_(("PENDING", "ACTIVE", "TRANSFER_PENDING")),
+    ))
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="This machine already has an owner.")
+    email = owner_data.owner_email.strip().lower()
+    owner = db.scalar(select(Admin).where(Admin.email == email))
+    activation_token = None
+    if owner is None:
+        try:
+            owner, activation_token = provision_activation_account(
+                db,
+                full_name=owner_data.owner_name,
+                email=email,
+                role_code="MACHINE_OWNER",
+                role_name="Machine Owner",
+                role_description="Controls machines assigned through ownership.",
+            )
+        except OwnershipActivationError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if not owner.is_active:
+        raise HTTPException(status_code=409, detail="The owner account is inactive.")
+    owner_role = db.scalar(select(Role).where(Role.code == "MACHINE_OWNER"))
+    if owner_role is None:
+        owner_role = Role(
+            code="MACHINE_OWNER",
+            name="Machine Owner",
+            description="Controls machines assigned through ownership.",
+            is_system=True,
+        )
+        db.add(owner_role)
+        db.flush()
+    if owner_role not in owner.roles:
+        owner.roles.append(owner_role)
+    ownership = MachineOwnership(
+        machine_id=machine.id,
+        owner_admin_id=owner.id,
+        status="ACTIVE",
+        effective_at=datetime.now(timezone.utc),
+    )
+    db.add(ownership)
+    machine.lifecycle_status = "ACTIVE_OWNER_CONTROL"
+    try:
+        db.commit()
+        db.refresh(ownership)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="The machine owner could not be assigned.") from exc
+    if activation_token:
+        try:
+            if send_owner_activation_email(recipient_email=owner.email, recipient_name=owner.full_name, activation_token=activation_token):
+                activation_token = None
+        except Exception:
+            pass
+    return CompanyMachineOwnerResponse(
+        machine_id=machine.id,
+        machine_code=machine.machine_code,
+        machine_name=machine.name,
+        owner_admin_id=owner.id,
+        owner_name=owner.full_name,
+        owner_email=owner.email,
+        ownership_status=ownership.status,
+        activation_token=activation_token,
+        created_at=machine.created_at,
+        updated_at=machine.updated_at,
+    )
+
+
+@router.delete("/machines/{machine_id}/owner", response_model=CompanyMachineOwnerResponse)
+def unassign_machine_owner(
+    machine_id: UUID,
+    db: Session = Depends(get_db),
+    _current_admin: Admin = Depends(require_company_admin),
+) -> CompanyMachineOwnerResponse:
+    machine = db.get(Machine, machine_id)
+    ownership = db.scalar(select(MachineOwnership).where(
+        MachineOwnership.machine_id == machine_id,
+        MachineOwnership.status.in_(("PENDING", "ACTIVE", "TRANSFER_PENDING")),
+    ))
+    if machine is None or ownership is None:
+        raise HTTPException(status_code=404, detail="Active machine ownership not found.")
+    owner = db.get(Admin, ownership.owner_admin_id)
+    ownership.status = "ENDED"
+    ownership.ended_at = datetime.now(timezone.utc)
+    machine.lifecycle_status = "AVAILABLE"
+    assignments = db.scalars(select(MachineAdminAssignment).where(
+        MachineAdminAssignment.machine_id == machine.id,
+        MachineAdminAssignment.status.in_(("INVITED", "ACTIVE")),
+    )).all()
+    for assignment in assignments:
+        assignment.status = "REVOKED"
+        assignment.revoked_at = datetime.now(timezone.utc)
+    db.commit()
+    return CompanyMachineOwnerResponse(
+        machine_id=machine.id,
+        machine_code=machine.machine_code,
+        machine_name=machine.name,
+        owner_admin_id=owner.id if owner else None,
+        owner_name=owner.full_name if owner else None,
+        owner_email=owner.email if owner else None,
+        ownership_status="AVAILABLE",
+        created_at=machine.created_at,
+        updated_at=machine.updated_at,
     )
 
 

@@ -1,15 +1,17 @@
-import { ArrowLeft, BadgeCheck, LogOut, Plus, Save, Tag } from "lucide-react";
+import { ArrowLeft, BadgeCheck, LogOut, Plus, Save, Tag, Upload, UserRound, UserX } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiRequest } from "../services/api";
 import { CompanyNavigation } from "../components/PortalNavigation";
 
 const TOKEN_KEY = "smartvend-company-token";
-const emptyForm = { model_code: "", name: "", description: "", price: "", currency: "ETB", image_key: "smartvend-compact", specifications: "" };
+const emptyForm = { model_code: "", name: "", description: "", price: "", currency: "ETB", image_key: "smartvend-compact", image_data: "", specifications: "" };
 
 export default function MachineSalesAdminPage() {
   const token = sessionStorage.getItem(TOKEN_KEY) || "";
   const [listings, setListings] = useState([]);
+  const [ownership, setOwnership] = useState([]);
+  const [ownerDrafts, setOwnerDrafts] = useState({});
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -17,12 +19,29 @@ export default function MachineSalesAdminPage() {
 
   async function loadListings() {
     if (!token) return;
-    try { setListings(await apiRequest("/api/company/sales/machines", { token })); } catch (requestError) { setError(requestError.message); }
+    try {
+      const [nextListings, nextOwnership] = await Promise.all([
+        apiRequest("/api/company/sales/machines", { token }),
+        apiRequest("/api/company/ownership", { token }),
+      ]);
+      setListings(nextListings);
+      setOwnership(nextOwnership);
+    } catch (requestError) { setError(requestError.message); }
   }
 
   useEffect(() => { loadListings(); }, []);
 
   function updateField(event) { setForm(current => ({ ...current, [event.target.name]: event.target.value })); }
+
+  function updateImage(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) { setError("Please choose an image file."); return; }
+    if (file.size > 1_500_000) { setError("Please choose an image smaller than 1.5 MB."); return; }
+    const reader = new FileReader();
+    reader.onload = () => setForm(current => ({ ...current, image_data: reader.result }));
+    reader.readAsDataURL(file);
+  }
 
   async function saveListing(event) {
     event.preventDefault();
@@ -32,6 +51,29 @@ export default function MachineSalesAdminPage() {
       await apiRequest("/api/company/sales/machines", { method: "POST", token, body: JSON.stringify({ ...form, price: Number(form.price), specifications }) });
       setForm(emptyForm); setMessage("Machine sale listing saved."); await loadListings();
     } catch (requestError) { setError(requestError.message || "Could not save listing."); }
+    finally { setBusy(false); }
+  }
+
+  function updateOwnerDraft(machineId, field, value) {
+    setOwnerDrafts(current => ({ ...current, [machineId]: { ...current[machineId], [field]: value } }));
+  }
+
+  async function assignOwner(machine) {
+    const draft = ownerDrafts[machine.machine_id] || {};
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const result = await apiRequest(`/api/company/machines/${machine.machine_id}/owner`, { method: "POST", token, body: JSON.stringify({ owner_name: draft.owner_name, owner_email: draft.owner_email }) });
+      setMessage(result.activation_token ? `Owner assigned. Share this activation token securely: ${result.activation_token}` : "Owner assigned successfully.");
+      await loadListings();
+    } catch (requestError) { setError(requestError.message || "Could not assign owner."); }
+    finally { setBusy(false); }
+  }
+
+  async function unassignOwner(machine) {
+    if (!window.confirm(`Unassign ${machine.owner_name || "the current owner"} from ${machine.machine_name}?`)) return;
+    setBusy(true); setError(""); setMessage("");
+    try { await apiRequest(`/api/company/machines/${machine.machine_id}/owner`, { method: "DELETE", token }); setMessage("Machine owner unassigned."); await loadListings(); }
+    catch (requestError) { setError(requestError.message || "Could not unassign owner."); }
     finally { setBusy(false); }
   }
 
@@ -54,8 +96,10 @@ export default function MachineSalesAdminPage() {
           <label>Model code<input name="model_code" value={form.model_code} onChange={updateField} placeholder="SMARTVEND-PRO" required /></label>
           <label>Machine name<input name="name" value={form.name} onChange={updateField} placeholder="SMARTVEND Pro" required /></label>
           <label>Price <small>ETB</small><input name="price" type="number" min="0" step="0.01" value={form.price} onChange={updateField} placeholder="50000" required /></label>
-          <label>Product image<select name="image_key" value={form.image_key} onChange={updateField}><option value="smartvend-compact">SMARTVEND Compact</option><option value="smartvend-pro">SMARTVEND Pro</option></select></label>
+          <label>Fallback image style<select name="image_key" value={form.image_key} onChange={updateField}><option value="smartvend-compact">SMARTVEND Compact</option><option value="smartvend-pro">SMARTVEND Pro</option></select></label>
         </div>
+        <label className="portal-sales-wide-field">Upload machine image <small>PNG, JPG, or WEBP up to 1.5 MB.</small><span className="portal-upload-control"><Upload size={16}/><input type="file" accept="image/png,image/jpeg,image/webp" onChange={updateImage} /></span></label>
+        {form.image_data && <img className="portal-sales-image-preview" src={form.image_data} alt="Selected machine preview" />}
         <label className="portal-sales-wide-field">Description<textarea name="description" value={form.description} onChange={updateField} placeholder="Describe the machine, its best uses, and what is included…" required /></label>
         <label className="portal-sales-wide-field">Specifications <small>Enter one item per line in Key=Value format.</small><textarea name="specifications" value={form.specifications} onChange={updateField} placeholder={'Capacity=Configurable product layout\nPayment=Cashless checkout ready\nSupport=Company setup included'} /></label>
         <button className="portal-login-submit" type="submit" disabled={busy}><span>{busy ? "SAVING LISTING..." : "SAVE MACHINE LISTING"}</span><Save size={17}/></button>
@@ -63,10 +107,17 @@ export default function MachineSalesAdminPage() {
       <section className="portal-sales-published">
         <div className="portal-section-heading"><div><span className="portal-eyebrow">PUBLIC CATALOG</span><h2>Published listings</h2></div><span className="portal-section-count">{listings.length} total</span></div>
         {listings.length ? <div className="portal-sales-listing-grid">{listings.map(listing => <article className="portal-sales-listing" key={listing.id}>
-          <div className="portal-sales-listing-art"><span><Tag size={21}/></span><small>{listing.model_code}</small></div>
+          <div className="portal-sales-listing-art">{listing.image_data ? <img src={listing.image_data} alt="" /> : <span><Tag size={21}/></span>}<small>{listing.model_code}</small></div>
           <div className="portal-sales-listing-body"><div className="portal-sales-listing-top"><span className={`portal-status-pill ${listing.is_published ? "is-online" : "is-offline"}`}><i/>{listing.is_published ? "Published" : "Draft"}</span><span>{listing.currency}</span></div><h3>{listing.name}</h3><p>{listing.description}</p><strong>{listing.currency} {Number(listing.price).toLocaleString()}</strong></div>
         </article>)}</div> : <div className="portal-empty-state"><span><Tag size={22}/></span><h2>No sale listings yet</h2><p>Your saved machine models will appear here.</p></div>}
       </section>
     </div>
+    <section className="portal-data-panel portal-ownership-panel">
+      <header><div><span className="portal-eyebrow">MANUFACTURER CONTROL</span><h3>Machine ownership</h3><p>Assign an owner when a machine is sold, or release it back to the available pool.</p></div><UserRound size={19}/></header>
+      <div className="portal-ownership-grid">{ownership.map(machine => <article className="portal-ownership-card" key={machine.machine_id}>
+        <div className="portal-machine-card-top"><div><span className="portal-machine-code">{machine.machine_code}</span><h3>{machine.machine_name}</h3></div><span className={`portal-status-pill ${machine.ownership_status === "AVAILABLE" ? "is-online" : "is-offline"}`}><i/>{machine.ownership_status}</span></div>
+        {machine.owner_email ? <><p className="portal-owner-detail"><b>{machine.owner_name}</b><span>{machine.owner_email}</span></p><button className="portal-secondary-action portal-owner-action" type="button" onClick={() => unassignOwner(machine)} disabled={busy}><UserX size={15}/> UNASSIGN OWNER</button></> : <div className="portal-owner-form"><input placeholder="Owner full name" value={ownerDrafts[machine.machine_id]?.owner_name || ""} onChange={event => updateOwnerDraft(machine.machine_id, "owner_name", event.target.value)} /><input type="email" placeholder="Owner email" value={ownerDrafts[machine.machine_id]?.owner_email || ""} onChange={event => updateOwnerDraft(machine.machine_id, "owner_email", event.target.value)} /><button className="portal-login-submit" type="button" onClick={() => assignOwner(machine)} disabled={busy || !ownerDrafts[machine.machine_id]?.owner_name || !ownerDrafts[machine.machine_id]?.owner_email}><span>ASSIGN OWNER</span><UserRound size={15}/></button></div>}
+      </article>)}</div>
+    </section>
   </section>;
 }

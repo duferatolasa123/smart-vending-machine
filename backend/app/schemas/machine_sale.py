@@ -13,6 +13,7 @@ class MachineSaleListingCreate(BaseSchema):
     price: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
     currency: str = Field(default="ETB", min_length=3, max_length=3)
     image_key: str = Field(min_length=2, max_length=100)
+    image_data: str | None = Field(default=None, max_length=2_000_000)
     specifications: dict[str, str] = Field(default_factory=dict)
     is_published: bool = True
 
@@ -23,6 +24,7 @@ class MachineSaleListingUpdate(BaseSchema):
     price: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     image_key: str | None = Field(default=None, min_length=2, max_length=100)
+    image_data: str | None = Field(default=None, max_length=2_000_000)
     specifications: dict[str, str] | None = None
     is_published: bool | None = None
 
@@ -35,5 +37,6 @@ class MachineSaleListingResponse(TimestampSchema):
     price: Decimal
     currency: str
     image_key: str
+    image_data: str | None = None
     specifications: dict[str, str]
     is_published: bool

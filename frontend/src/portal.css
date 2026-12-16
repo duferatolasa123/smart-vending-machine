@@ -322,6 +322,21 @@
 .portal-admin-form small { color: #928b9d; font-size: 9px; font-weight: 400; }
 .portal-admin-assignment { display: grid; justify-items: end; gap: 4px; color: var(--portal-accent-deep); font-size: 10px; text-align: right; }
 .portal-admin-assignment small { color: #8d8798; font-size: 9px; text-transform: uppercase; letter-spacing: .5px; }
+.portal-upload-control { min-height: 49px; display: flex; align-items: center; gap: 9px; padding: 0 12px; border: 1px dashed var(--portal-accent); border-radius: 10px; background: var(--portal-tint); color: var(--portal-accent-deep); }
+.portal-upload-control input { min-height: auto; padding: 0; border: 0; background: transparent; color: #756e80; font-size: 10px; }
+.portal-sales-image-preview { width: min(100%, 260px); max-height: 170px; object-fit: contain; border: 1px solid var(--portal-border); border-radius: 12px; background: #f6f3f8; }
+.portal-ownership-panel { margin-top: 20px; }
+.portal-ownership-panel > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; margin-bottom: 18px; }
+.portal-ownership-panel > header svg { color: var(--portal-accent); }
+.portal-ownership-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.portal-ownership-card { display: grid; gap: 14px; padding: 16px; border: 1px solid #e9e5ed; border-radius: 14px; background: #fff; }
+.portal-ownership-card .portal-machine-card-top { align-items: flex-start; }
+.portal-ownership-card h3 { margin: 6px 0 0; font-size: 15px; }
+.portal-owner-detail { display: grid; gap: 4px; margin: 0; color: #4c4457; font-size: 11px; }
+.portal-owner-detail span { color: #8d8798; font-size: 10px; }
+.portal-owner-form { display: grid; gap: 8px; }
+.portal-owner-form input { min-height: 42px; padding: 0 11px; border: 1px solid #e7e3eb; border-radius: 9px; color: #29253b; font-size: 11px; outline-color: var(--portal-accent); }
+.portal-owner-action { justify-content: center; width: 100%; }
 .portal-section-navigation { scroll-margin-top: 16px; }
 #owner-machines, #owner-pricing, #owner-inventory, #owner-orders, #admin-assignments, #admin-permissions, #admin-catalog { scroll-margin-top: 22px; }
 
@@ -330,6 +345,7 @@
   .portal-role-navigation-links { width: 100%; justify-content: flex-start; gap: 4px; }
   .portal-role-link { flex: 1 1 auto; min-height: 39px; padding: 0 9px; font-size: 9px; }
   .portal-admin-layout { grid-template-columns: 1fr; }
+  .portal-ownership-grid { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

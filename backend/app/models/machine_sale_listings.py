@@ -24,6 +24,7 @@ class MachineSaleListing(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     price: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), default="ETB", nullable=False)
     image_key: Mapped[str] = mapped_column(String(100), nullable=False)
+    image_data: Mapped[str | None] = mapped_column(Text, nullable=True)
     specifications: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     is_published: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_by_admin_id: Mapped[uuid.UUID | None] = mapped_column(

@@ -75,3 +75,19 @@ class CompanyAdminResponse(TimestampSchema):
     machine_id: UUID | None = None
     machine_name: str | None = None
     assignment_status: str | None = None
+
+
+class CompanyMachineOwnerRequest(BaseSchema):
+    owner_name: str = Field(min_length=2, max_length=150)
+    owner_email: str = Field(min_length=3, max_length=255)
+
+
+class CompanyMachineOwnerResponse(TimestampSchema):
+    machine_id: UUID
+    machine_code: str
+    machine_name: str
+    owner_admin_id: UUID | None = None
+    owner_name: str | None = None
+    owner_email: str | None = None
+    ownership_status: str
+    activation_token: str | None = None

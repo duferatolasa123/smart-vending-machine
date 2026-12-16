@@ -13,7 +13,7 @@ export default function MachineSalesPage() {
   useEffect(() => {
     apiRequest("/api/sales/machines").then(list => setModels(list.map(model => ({
       ...model,
-      image: machineCatalog.find(item => item.id === model.image_key || item.id === model.model_code.toLowerCase())?.image || machineCatalog[0].image,
+      image: model.image_data || machineCatalog.find(item => item.id === model.image_key || item.id === model.model_code.toLowerCase())?.image || machineCatalog[0].image,
       price: `${model.currency} ${Number(model.price).toLocaleString()}`,
       details: Object.entries(model.specifications || {}).map(([key, value]) => `${key}: ${value}`),
     })))).catch(() => {});
