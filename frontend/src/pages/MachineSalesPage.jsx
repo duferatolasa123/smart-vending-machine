@@ -14,7 +14,7 @@ export default function MachineSalesPage() {
     apiRequest("/api/sales/machines").then(list => setModels(list.map(model => ({
       ...model,
       image: model.image_data || machineCatalog.find(item => item.id === model.image_key || item.id === model.model_code.toLowerCase())?.image || machineCatalog[0].image,
-      price: `${model.currency} ${Number(model.price).toLocaleString()}`,
+      price: Number(model.price) > 0 ? `${model.currency} ${Number(model.price).toLocaleString()}` : "Contact for price",
       details: Object.entries(model.specifications || {}).map(([key, value]) => `${key}: ${value}`),
     })))).catch(() => {});
   }, []);

@@ -1,4 +1,5 @@
 from uuid import UUID
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
@@ -8,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.admins import Admin
 from app.models.machine_sale_listings import MachineSaleListing
+from app.models.machines import Machine
 from app.schemas.machine_sale import (
     MachineSaleListingCreate,
     MachineSaleListingResponse,
@@ -19,6 +21,50 @@ from app.security.dependencies import require_company_admin
 router = APIRouter(prefix="/api", tags=["Machine Sales"])
 
 
+def _machine_fallback_listing(machine: Machine) -> MachineSaleListingResponse:
+    """Expose a newly registered machine before a richer listing is saved."""
+
+    return MachineSaleListingResponse(
+        id=machine.id,
+        model_code=machine.machine_code,
+        name=machine.name,
+        description=(
+            machine.location_description
+            or f"{machine.name} vending machine, ready for company configuration and sale."
+        ),
+        price=Decimal("0.00"),
+        currency="ETB",
+        image_key="smartvend-compact",
+        image_data=None,
+        specifications={
+            "Status": machine.status,
+            "Lifecycle": machine.lifecycle_status,
+            "Serial": machine.serial_number or "Not assigned",
+            "Firmware": machine.firmware_version or "Not reported",
+        },
+        is_published=True,
+        created_at=machine.created_at,
+        updated_at=machine.updated_at,
+    )
+
+
+def _with_unlisted_machines(
+    listings: list[MachineSaleListingResponse],
+    db: Session,
+) -> list[MachineSaleListingResponse]:
+    listed_codes = {listing.model_code.strip().upper() for listing in listings}
+    machines = db.scalars(
+        select(Machine)
+        .where(Machine.is_active.is_(True))
+        .order_by(Machine.created_at.asc())
+    ).all()
+    return listings + [
+        _machine_fallback_listing(machine)
+        for machine in machines
+        if machine.machine_code.strip().upper() not in listed_codes
+    ]
+
+
 @router.get("/sales/machines", response_model=list[MachineSaleListingResponse])
 def list_public_machine_sales(db: Session = Depends(get_db)) -> list[MachineSaleListingResponse]:
     listings = db.scalars(
@@ -26,7 +72,10 @@ def list_public_machine_sales(db: Session = Depends(get_db)) -> list[MachineSale
         .where(MachineSaleListing.is_published.is_(True))
         .order_by(MachineSaleListing.created_at.asc())
     ).all()
-    return [MachineSaleListingResponse.model_validate(listing) for listing in listings]
+    return _with_unlisted_machines(
+        [MachineSaleListingResponse.model_validate(listing) for listing in listings],
+        db,
+    )
 
 
 @router.get("/company/sales/machines", response_model=list[MachineSaleListingResponse])
@@ -35,7 +84,10 @@ def list_company_machine_sales(
     _admin: Admin = Depends(require_company_admin),
 ) -> list[MachineSaleListingResponse]:
     listings = db.scalars(select(MachineSaleListing).order_by(MachineSaleListing.created_at.desc())).all()
-    return [MachineSaleListingResponse.model_validate(listing) for listing in listings]
+    return _with_unlisted_machines(
+        [MachineSaleListingResponse.model_validate(listing) for listing in listings],
+        db,
+    )
 
 
 @router.post(
