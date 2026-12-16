@@ -20,19 +20,21 @@ export default function CompanyAdminManagementPage() {
   async function loadData(activeToken = token) {
     setBusy(true);
     setError("");
-    try {
-      const [nextAdmins, nextMachines] = await Promise.all([
-        apiRequest("/api/company/admins", { token: activeToken }),
-        apiRequest("/api/company/available-machines", { token: activeToken }),
-      ]);
-      setAdmins(nextAdmins);
+    const [adminsResult, machinesResult] = await Promise.allSettled([
+      apiRequest("/api/company/admins", { token: activeToken }),
+      apiRequest("/api/company/available-machines", { token: activeToken }),
+    ]);
+    if (adminsResult.status === "fulfilled") setAdmins(adminsResult.value);
+    else setError(adminsResult.reason.message || "Could not load machine administrators.");
+    if (machinesResult.status === "fulfilled") {
+      const nextMachines = machinesResult.value;
       setMachines(nextMachines);
       setForm(current => ({ ...current, machine_id: nextMachines.some(machine => machine.id === current.machine_id) ? current.machine_id : nextMachines[0]?.id || "" }));
-    } catch (requestError) {
-      setError(requestError.message || "Could not load company access settings.");
-    } finally {
-      setBusy(false);
+    } else {
+      setMachines([]);
+      setError(current => [current, machinesResult.reason.message || "Could not load available machines."].filter(Boolean).join(" "));
     }
+    setBusy(false);
   }
 
   async function login(event) {
@@ -81,7 +83,7 @@ export default function CompanyAdminManagementPage() {
           <label>Full name<input value={form.full_name} onChange={event => setForm({ ...form, full_name: event.target.value })} minLength="2" maxLength="150" required /></label>
           <label>Email address<input type="email" value={form.email} onChange={event => setForm({ ...form, email: event.target.value })} required /></label>
           <label>Temporary password<input type="password" value={form.password} onChange={event => setForm({ ...form, password: event.target.value })} minLength="12" maxLength="128" required /><small>Use at least 12 characters.</small></label>
-          <label>Assign available machine<select value={form.machine_id} onChange={event => setForm({ ...form, machine_id: event.target.value })} required><option value="">Select a machine</option>{machines.map(machine => <option value={machine.id} key={machine.id}>{machine.machine_code} · {machine.name}</option>)}</select></label>
+          <label className="portal-machine-select-field">Assign an available machine<select value={form.machine_id} onChange={event => setForm({ ...form, machine_id: event.target.value })} required disabled={busy || !machines.length}><option value="">{busy ? "Loading available machines…" : machines.length ? "Choose a machine" : "No unassigned machines available"}</option>{machines.map(machine => <option value={machine.id} key={machine.id}>{machine.machine_code} — {machine.name} ({String(machine.status || "unknown").replaceAll("_", " ")})</option>)}</select><small>Only active machines without an owner or operator assignment are listed.</small></label>
           <button className="portal-login-submit" type="submit" disabled={busy || !machines.length}><span>{busy ? "CREATING..." : "CREATE ADMIN & ASSIGN MACHINE"}</span><KeyRound size={17}/></button>
           {!machines.length && <p className="portal-panel-empty">No unassigned company machines are available right now.</p>}
         </form>

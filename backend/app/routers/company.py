@@ -39,7 +39,6 @@ router = APIRouter(
     tags=["Company Status"],
 )
 
-COMPANY_ASSIGNABLE_LIFECYCLES = {"PREPARING", "AVAILABLE", "ORDERED", "PAYMENT_PENDING"}
 MACHINE_ADMIN_PERMISSIONS = [
     "machine:read", "catalog:read", "catalog:write",
     "inventory:read", "inventory:write", "orders:read",
@@ -51,13 +50,12 @@ def list_available_machines(
     db: Session = Depends(get_db),
     _current_admin: Admin = Depends(require_company_admin),
 ) -> list[CompanyAvailableMachineResponse]:
-    """List active company-controlled machines available for delegation."""
+    """List active machines that are not owned or delegated to an operator."""
 
     machines = db.scalars(
         select(Machine)
         .where(
             Machine.is_active.is_(True),
-            Machine.lifecycle_status.in_(COMPANY_ASSIGNABLE_LIFECYCLES),
             ~Machine.ownerships.any(
                 MachineOwnership.status.in_(("PENDING", "ACTIVE", "TRANSFER_PENDING"))
             ),
@@ -108,7 +106,7 @@ def create_company_admin(
     """Create a machine-admin account and activate its machine assignment."""
 
     machine = db.get(Machine, admin_data.machine_id)
-    if machine is None or not machine.is_active or machine.lifecycle_status not in COMPANY_ASSIGNABLE_LIFECYCLES:
+    if machine is None or not machine.is_active:
         raise HTTPException(status_code=400, detail="That machine is not available for assignment.")
     if db.scalar(select(MachineOwnership.id).where(
         MachineOwnership.machine_id == machine.id,
