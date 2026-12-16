@@ -57,3 +57,21 @@ class MachineCredentialResponse(BaseSchema):
 
     machine_id: UUID
     machine_token: str
+
+
+class CompanyAvailableMachineResponse(TimestampSchema):
+    id: UUID
+    machine_code: str
+    name: str
+    status: str
+    lifecycle_status: str
+
+
+class CompanyAdminResponse(TimestampSchema):
+    id: UUID
+    full_name: str
+    email: str
+    is_active: bool
+    machine_id: UUID | None = None
+    machine_name: str | None = None
+    assignment_status: str | None = None

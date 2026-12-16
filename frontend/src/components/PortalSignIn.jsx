@@ -1,4 +1,4 @@
-import { ArrowRight, Check, LockKeyhole, Mail, ShieldCheck } from "lucide-react";
+import { ArrowRight, Check, LockKeyhole, Mail, ShieldCheck, UserRound } from "lucide-react";
 
 export default function PortalSignIn({
   tone,
@@ -14,6 +14,11 @@ export default function PortalSignIn({
   busy,
   onSubmit,
   features,
+  showCreateAccount = false,
+  isRegistering = false,
+  onToggleMode,
+  fullName = "",
+  setFullName,
 }) {
   return <section className={`page portal-page portal-login-page portal-tone-${tone}`}>
     <div className="portal-login-shell">
@@ -43,11 +48,12 @@ export default function PortalSignIn({
       <div className="portal-login-card">
         <div className="portal-login-card-heading">
           <span className="portal-login-lock"><LockKeyhole size={20} /></span>
-          <span className="portal-card-kicker">SECURE SIGN-IN</span>
-          <h2>Welcome back</h2>
-          <p>Sign in with the account assigned to this workspace.</p>
+          <span className="portal-card-kicker">{isRegistering ? "CREATE COMPANY ACCOUNT" : "SECURE SIGN-IN"}</span>
+          <h2>{isRegistering ? "Start your workspace" : "Welcome back"}</h2>
+          <p>{isRegistering ? "Create a company account to manage your machines and team access." : "Sign in with the account assigned to this workspace."}</p>
         </div>
         <form className="portal-login-form" onSubmit={onSubmit}>
+          {isRegistering && <><label htmlFor={`portal-name-${tone}`}>Full name</label><div className="portal-login-input"><UserRound size={17} aria-hidden="true" /><input id={`portal-name-${tone}`} type="text" autoComplete="name" placeholder="Your name" value={fullName} onChange={event => setFullName(event.target.value)} required minLength="2" maxLength="150" /></div></>}
           <label htmlFor={`portal-email-${tone}`}>Email address</label>
           <div className="portal-login-input">
             <Mail size={17} aria-hidden="true" />
@@ -76,10 +82,11 @@ export default function PortalSignIn({
           </div>
           {error && <p className="portal-login-error" role="alert">{error}</p>}
           <button className="portal-login-submit" type="submit" disabled={busy}>
-            <span>{busy ? "SIGNING IN..." : "SIGN IN TO WORKSPACE"}</span>
+            <span>{busy ? (isRegistering ? "CREATING ACCOUNT..." : "SIGNING IN...") : isRegistering ? "CREATE COMPANY ACCOUNT" : "SIGN IN TO WORKSPACE"}</span>
             <ArrowRight size={18} />
           </button>
         </form>
+        {showCreateAccount && <button type="button" className="portal-mode-toggle" onClick={onToggleMode}>{isRegistering ? "Already have an account? Sign in" : "New company? Create an account"}</button>}
         <div className="portal-login-footnote"><ShieldCheck size={15} /><span>Your access is limited to the role and machines assigned to your account.</span></div>
       </div>
     </div>

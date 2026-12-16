@@ -13,6 +13,7 @@ import NotFoundPage from "./pages/NotFoundPage";
 import OwnerActivationPage from "./pages/OwnerActivationPage";
 import OwnerDashboardPage from "./pages/OwnerDashboardPage";
 import CompanyDashboardPage from "./pages/CompanyDashboardPage";
+import CompanyAdminManagementPage from "./pages/CompanyAdminManagementPage";
 import MachineAdminDashboardPage from "./pages/MachineAdminDashboardPage";
 import AboutPage from "./pages/AboutPage";
 import ContactPage from "./pages/ContactPage";
@@ -133,6 +134,7 @@ export default function App() {
       <Route path="/owner/activate" element={<OwnerActivationPage/>}/>
       <Route path="/owner" element={<OwnerDashboardPage/>}/>
       <Route path="/company" element={<CompanyDashboardPage/>}/>
+      <Route path="/company/admins" element={<CompanyAdminManagementPage/>}/>
       <Route path="/company/machine-sales" element={<MachineSalesAdminPage/>}/>
       <Route path="/company/support" element={<SupportTicketsPage/>}/>
       <Route path="/machine-admin" element={<MachineAdminDashboardPage/>}/>

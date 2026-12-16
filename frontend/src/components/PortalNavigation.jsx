@@ -1,8 +1,9 @@
 import { NavLink } from "react-router-dom";
-import { Boxes, Building2, ClipboardList, LifeBuoy, ShieldCheck, Tag } from "lucide-react";
+import { Boxes, Building2, ClipboardList, LifeBuoy, ShieldCheck, Tag, Users } from "lucide-react";
 
 const COMPANY_LINKS = [
   { to: "/company", label: "Fleet overview", icon: Building2, end: true },
+  { to: "/company/admins", label: "Team access", icon: Users },
   { to: "/company/machine-sales", label: "Machine sales", icon: Tag },
   { to: "/company/support", label: "Support queue", icon: LifeBuoy },
 ];

@@ -10,6 +10,8 @@ export default function CompanyDashboardPage() {
   const [token, setToken] = useState(() => sessionStorage.getItem(COMPANY_TOKEN_KEY) || "");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [isRegistering, setIsRegistering] = useState(false);
   const [machines, setMachines] = useState([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,6 +46,24 @@ export default function CompanyDashboardPage() {
     }
   }
 
+  async function register(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const result = await apiRequest("/api/admin/auth/register-company", {
+        method: "POST",
+        body: JSON.stringify({ full_name: fullName, email, password }),
+      });
+      sessionStorage.setItem(COMPANY_TOKEN_KEY, result.access_token);
+      setToken(result.access_token);
+      await loadStatus(result.access_token);
+    } catch (requestError) {
+      setError(requestError.message || "Could not create the company account.");
+      setBusy(false);
+    }
+  }
+
   useEffect(() => {
     if (token) loadStatus(token);
   }, []);
@@ -66,8 +86,13 @@ export default function CompanyDashboardPage() {
     setPassword={setPassword}
     error={error}
     busy={busy}
-    onSubmit={login}
+    onSubmit={isRegistering ? register : login}
     features={["Live machine health at a glance", "Separate controls for sold machines", "Secure, role-based access"]}
+    showCreateAccount
+    isRegistering={isRegistering}
+    onToggleMode={() => { setIsRegistering(current => !current); setError(""); }}
+    fullName={fullName}
+    setFullName={setFullName}
   />;
 
   const onlineCount = machines.filter(machine => machine.status === "online").length;

@@ -105,7 +105,7 @@ def require_company_admin(
 
     # Machine-owner and machine-admin authorization will be added with
     # machine-scoped assignments in a later phase.
-    allowed = {"SUPER_ADMIN", "ADMIN"}
+    allowed = {"SUPER_ADMIN", "ADMIN", "COMPANY_ADMIN"}
     admin_roles = {
         role.code.upper()
         for role in current_admin.roles

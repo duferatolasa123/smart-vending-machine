@@ -128,6 +128,16 @@ class AdminLogin(BaseSchema):
         return str(value).strip().lower()
 
 
+class CompanyRegistration(AdminCreate):
+    """Fields required to create a company workspace account."""
+
+
+class CompanyAdminCreate(AdminCreate):
+    """Fields required to create a machine administrator for a company."""
+
+    machine_id: UUID
+
+
 class AdminResponse(AdminBase, TimestampSchema):
     """Safe administrator information returned by the API."""
 

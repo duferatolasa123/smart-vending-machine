@@ -1,16 +1,21 @@
 
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
 from app.models.admins import Admin
+from app.models.roles import Role
 from app.schemas.admin import (
     AdminLogin,
     AdminPasswordChange,
     AdminResponse,
+    CompanyRegistration,
     OwnerActivationRequest,
 )
 from app.schemas.token import TokenResponse
@@ -25,12 +30,58 @@ from app.services.ownership_activation_service import (
     consume_owner_activation,
 )
 from app.security.token import create_access_token
+from app.security.password import hash_password
 
 
 router = APIRouter(
     prefix="/api/admin/auth",
     tags=["Administrator Authentication"],
 )
+
+
+@router.post("/register-company", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+def register_company_account(
+    registration: CompanyRegistration,
+    db: Session = Depends(get_db),
+) -> TokenResponse:
+    """Create a self-service company administrator account."""
+
+    email = str(registration.email).strip().lower()
+    if db.scalar(select(Admin).where(Admin.email == email)) is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists.")
+
+    role = db.scalar(select(Role).where(Role.code == "COMPANY_ADMIN"))
+    if role is None:
+        role = Role(
+            code="COMPANY_ADMIN",
+            name="Company Administrator",
+            description="Manage company machines and delegated machine administrators.",
+            is_system=True,
+        )
+        db.add(role)
+        db.flush()
+
+    admin = Admin(
+        full_name=registration.full_name,
+        email=email,
+        password_hash=hash_password(registration.password.get_secret_value()),
+        password_set_at=datetime.now(timezone.utc),
+        is_active=True,
+        roles=[role],
+    )
+    db.add(admin)
+    try:
+        db.commit()
+        db.refresh(admin)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists.")
+
+    return TokenResponse(
+        access_token=create_access_token(admin.id),
+        token_type="bearer",
+        expires_in=settings.access_token_expire_minutes * 60,
+    )
 
 
 @router.post(
