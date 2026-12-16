@@ -148,20 +148,24 @@ def require_machine_owner(
 ) -> Machine:
     """Require active ownership of the requested machine."""
 
-    roles = _role_codes(current_admin)
-    if not roles.intersection({"MACHINE_OWNER", "OWNER_ADMIN"}):
+    if "MACHINE_OWNER" not in _role_codes(current_admin):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have machine owner permission.",
         )
 
-    statement = select(Machine).join(MachineOwnership, MachineOwnership.machine_id == Machine.id).where(
-        Machine.id == machine_id,
-        MachineOwnership.status == "ACTIVE",
+    machine = db.scalar(
+        select(Machine)
+        .join(
+            MachineOwnership,
+            MachineOwnership.machine_id == Machine.id,
+        )
+        .where(
+            Machine.id == machine_id,
+            MachineOwnership.owner_admin_id == current_admin.id,
+            MachineOwnership.status == "ACTIVE",
+        )
     )
-    if "OWNER_ADMIN" not in roles:
-        statement = statement.where(MachineOwnership.owner_admin_id == current_admin.id)
-    machine = db.scalar(statement)
 
     if machine is None:
         raise HTTPException(
@@ -244,17 +248,19 @@ def require_machine_operator(
     ) -> Machine:
         roles = _role_codes(current_admin)
 
-        if "MACHINE_OWNER" in roles or "OWNER_ADMIN" in roles:
+        if "MACHINE_OWNER" in roles:
             machine = db.scalar(
                 select(Machine)
                 .join(
                     MachineOwnership,
                     MachineOwnership.machine_id == Machine.id,
                 )
-                .where(Machine.id == machine_id, MachineOwnership.status == "ACTIVE")
+                .where(
+                    Machine.id == machine_id,
+                    MachineOwnership.owner_admin_id == current_admin.id,
+                    MachineOwnership.status == "ACTIVE",
+                )
             )
-            if "OWNER_ADMIN" not in roles:
-                machine = db.scalar(select(Machine).join(MachineOwnership, MachineOwnership.machine_id == Machine.id).where(Machine.id == machine_id, MachineOwnership.owner_admin_id == current_admin.id, MachineOwnership.status == "ACTIVE"))
             if machine is not None:
                 return machine
 
@@ -301,17 +307,19 @@ def require_machine_viewer(
     ) -> Machine:
         roles = _role_codes(current_admin)
 
-        if "MACHINE_OWNER" in roles or "OWNER_ADMIN" in roles:
+        if "MACHINE_OWNER" in roles:
             machine = db.scalar(
                 select(Machine)
                 .join(
                     MachineOwnership,
                     MachineOwnership.machine_id == Machine.id,
                 )
-                .where(Machine.id == machine_id, MachineOwnership.status == "ACTIVE")
+                .where(
+                    Machine.id == machine_id,
+                    MachineOwnership.owner_admin_id == current_admin.id,
+                    MachineOwnership.status == "ACTIVE",
+                )
             )
-            if "OWNER_ADMIN" not in roles:
-                machine = db.scalar(select(Machine).join(MachineOwnership, MachineOwnership.machine_id == Machine.id).where(Machine.id == machine_id, MachineOwnership.owner_admin_id == current_admin.id, MachineOwnership.status == "ACTIVE"))
             if machine is not None:
                 return machine
 

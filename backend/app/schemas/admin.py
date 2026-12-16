@@ -133,7 +133,9 @@ class CompanyRegistration(AdminCreate):
 
 
 class CompanyAdminCreate(AdminCreate):
-    """Fields required to create the single owner-workspace administrator."""
+    """Fields required to create a machine administrator for a company."""
+
+    machine_id: UUID
 
 
 class AdminResponse(AdminBase, TimestampSchema):

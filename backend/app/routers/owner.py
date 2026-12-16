@@ -62,16 +62,18 @@ router = APIRouter(
     response_model=list[OwnerMachineStatusResponse],
 )
 def list_owned_machines(
-    current_owner: Admin = Depends(require_roles("MACHINE_OWNER", "OWNER_ADMIN")),
+    current_owner: Admin = Depends(require_roles("MACHINE_OWNER")),
     db: Session = Depends(get_db),
 ) -> list[OwnerMachineStatusResponse]:
     """List only machines with active ownership for the current owner."""
 
-    statement = select(Machine).join(MachineOwnership, MachineOwnership.machine_id == Machine.id).where(MachineOwnership.status == "ACTIVE")
-    if not any(role.code == "OWNER_ADMIN" for role in current_owner.roles):
-        statement = statement.where(MachineOwnership.owner_admin_id == current_owner.id)
     machines = db.scalars(
-        statement
+        select(Machine)
+        .join(MachineOwnership, MachineOwnership.machine_id == Machine.id)
+        .where(
+            MachineOwnership.owner_admin_id == current_owner.id,
+            MachineOwnership.status == "ACTIVE",
+        )
         .order_by(Machine.name.asc())
     ).all()
 
