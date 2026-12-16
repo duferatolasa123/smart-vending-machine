@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Activity, ArrowDownToLine, Box, Clock3, LogOut, Package, RefreshCw } from "lucide-react";
+import { Activity, ArrowDownToLine, Box, Clock3, LogOut, Package, Plus, RefreshCw, Save, Trash2, Upload } from "lucide-react";
 import { apiRequest } from "../services/api";
 import PortalSignIn from "../components/PortalSignIn";
 import { OWNER_NAV_ITEMS, SectionNavigation } from "../components/PortalNavigation";
@@ -14,6 +14,9 @@ export default function OwnerDashboardPage() {
   const [selectedMachine, setSelectedMachine] = useState(null);
   const [catalog, setCatalog] = useState([]);
   const [catalogPrices, setCatalogPrices] = useState({});
+  const [catalogDrafts, setCatalogDrafts] = useState({});
+  const [categories, setCategories] = useState([]);
+  const [productForm, setProductForm] = useState({ slot_id: "", category_id: "", name: "", sku: "", description: "", price: "", image_data: "" });
   const [slots, setSlots] = useState([]);
   const [inventory, setInventory] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -67,12 +70,15 @@ export default function OwnerDashboardPage() {
       apiRequest(`/api/owner/machines/${selectedMachine.id}/slots`, { token }),
       apiRequest(`/api/owner/machines/${selectedMachine.id}/inventory`, { token }),
       apiRequest(`/api/owner/machines/${selectedMachine.id}/orders`, { token }),
-    ]).then(([nextCatalog, nextSlots, nextInventory, nextOrders]) => {
+      apiRequest("/api/categories/"),
+    ]).then(([nextCatalog, nextSlots, nextInventory, nextOrders, nextCategories]) => {
       setCatalog(nextCatalog);
+      setCatalogDrafts(Object.fromEntries(nextCatalog.map(item => [item.product_id, { name: item.name, sku: item.sku, description: item.description || "", price: item.price, category_id: item.category_id, image_data: item.image_data || "", is_active: item.is_active }])));
       setCatalogPrices(Object.fromEntries(nextCatalog.map(item => [item.product_id, item.price])));
       setSlots(nextSlots);
       setInventory(nextInventory);
       setOrders(nextOrders);
+      setCategories(nextCategories);
     }).catch(requestError => setError(requestError.message || "Could not load machine data."));
   }, [selectedMachine, token]);
 
@@ -93,17 +99,47 @@ export default function OwnerDashboardPage() {
   }
 
   async function updateCatalog(item) {
+    const draft = catalogDrafts[item.product_id] || {};
     try {
       const updated = await apiRequest(`/api/owner/machines/${selectedMachine.id}/catalog/${item.product_id}`, {
         method: "PATCH",
         token,
-        body: JSON.stringify({ price: Number(catalogPrices[item.product_id]), is_active: item.is_active }),
+        body: JSON.stringify({ ...draft, price: Number(catalogPrices[item.product_id] ?? draft.price), is_active: draft.is_active }),
       });
       setCatalog(current => current.map(product => product.product_id === updated.product_id ? updated : product));
       setCatalogPrices(current => ({ ...current, [item.product_id]: updated.price }));
     } catch (requestError) {
       setError(requestError.message || "Could not update catalog.");
     }
+  }
+
+  async function addCatalogProduct(event) {
+    event.preventDefault();
+    setError("");
+    try {
+      await apiRequest(`/api/owner/machines/${selectedMachine.id}/catalog`, { method: "POST", token, body: JSON.stringify({ ...productForm, price: Number(productForm.price) }) });
+      setProductForm({ slot_id: "", category_id: "", name: "", sku: "", description: "", price: "", image_data: "" });
+      const nextCatalog = await apiRequest(`/api/owner/machines/${selectedMachine.id}/catalog`, { token });
+      setCatalog(nextCatalog);
+      setCatalogDrafts(Object.fromEntries(nextCatalog.map(item => [item.product_id, { name: item.name, sku: item.sku, description: item.description || "", price: item.price, category_id: item.category_id, image_data: item.image_data || "", is_active: item.is_active }])));
+    } catch (requestError) { setError(requestError.message || "Could not add product."); }
+  }
+
+  async function deleteCatalogProduct(item) {
+    if (!window.confirm(`Remove ${item.name} from this machine?`)) return;
+    try {
+      await apiRequest(`/api/owner/machines/${selectedMachine.id}/catalog/${item.product_id}`, { method: "DELETE", token });
+      setCatalog(current => current.filter(product => product.product_id !== item.product_id));
+    } catch (requestError) { setError(requestError.message || "Could not remove product."); }
+  }
+
+  function readProductImage(event, target) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 1_500_000) { setError("Images must be smaller than 1.5 MB."); return; }
+    const reader = new FileReader();
+    reader.onload = () => target === "new" ? setProductForm(current => ({ ...current, image_data: reader.result })) : setCatalogDrafts(current => ({ ...current, [target]: { ...current[target], image_data: reader.result } }));
+    reader.readAsDataURL(file);
   }
 
   function logout() {
@@ -156,12 +192,14 @@ export default function OwnerDashboardPage() {
         <article><span><Activity size={16}/></span><div><small>RECENT ORDERS</small><b>{orders.length}</b></div></article>
       </div>
       <div className="portal-data-grid">
-        <section className="portal-data-panel" id="owner-pricing"><header><div><h3>Catalog &amp; pricing</h3><p>Adjust prices for this machine.</p></div></header>
-          {catalog.length ? <div className="portal-record-list">{catalog.map(item => <article className="portal-record-row" key={item.product_id}>
-            <div className="portal-record-main"><strong>{item.name}</strong><span className={`portal-status-pill ${item.is_active ? "is-online" : "is-offline"}`}>{item.is_active ? "Active" : "Inactive"}</span></div>
-            <div className="portal-inline-edit"><label className="portal-visually-hidden" htmlFor={`owner-price-${item.product_id}`}>Price for {item.name}</label><input id={`owner-price-${item.product_id}`} type="number" min="0" step="0.01" value={catalogPrices[item.product_id] ?? item.price} onChange={event => setCatalogPrices(current => ({ ...current, [item.product_id]: event.target.value }))}/><span>ETB</span><button type="button" className="portal-small-button" onClick={() => updateCatalog(item)}>Save</button></div>
-          </article>)}</div> : <p className="portal-panel-empty">No catalog products configured.</p>}
+        <section className="portal-data-panel portal-products-panel" id="owner-pricing"><header><div><h3>Products &amp; pricing</h3><p>Edit product details, images, price, and availability.</p></div></header>
+          {catalog.length ? <div className="portal-record-list">{catalog.map(item => { const draft = catalogDrafts[item.product_id] || item; return <article className="portal-product-editor" key={item.product_id}>
+            <div className="portal-product-editor-head"><div className="portal-product-thumb">{draft.image_data ? <img src={draft.image_data} alt="" /> : <Package size={20}/>}</div><div><strong>{item.name}</strong><span>Slot {item.slot_id ? (slots.find(slot => slot.id === item.slot_id)?.slot_code || "assigned") : "unassigned"} · stock {item.available_quantity} / {item.capacity}</span></div><span className={`portal-status-pill ${draft.is_active ? "is-online" : "is-offline"}`}>{draft.is_active ? "Active" : "Inactive"}</span></div>
+            <div className="portal-product-fields"><label>Name<input value={draft.name || ""} onChange={event => setCatalogDrafts(current => ({ ...current, [item.product_id]: { ...draft, name: event.target.value } }))}/></label><label>SKU<input value={draft.sku || ""} onChange={event => setCatalogDrafts(current => ({ ...current, [item.product_id]: { ...draft, sku: event.target.value } }))}/></label><label>Price (ETB)<input type="number" min="0" step="0.01" value={catalogPrices[item.product_id] ?? draft.price} onChange={event => { setCatalogPrices(current => ({ ...current, [item.product_id]: event.target.value })); setCatalogDrafts(current => ({ ...current, [item.product_id]: { ...draft, price: event.target.value } })); }}/></label><label>Category<select value={draft.category_id || ""} onChange={event => setCatalogDrafts(current => ({ ...current, [item.product_id]: { ...draft, category_id: event.target.value } }))}>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label></div>
+            <label className="portal-product-description">Description<textarea value={draft.description || ""} onChange={event => setCatalogDrafts(current => ({ ...current, [item.product_id]: { ...draft, description: event.target.value } }))}/></label><div className="portal-product-actions"><label className="portal-upload-button"><Upload size={14}/> Image<input type="file" accept="image/*" onChange={event => readProductImage(event, item.product_id)}/></label><label className="portal-check-label"><input type="checkbox" checked={Boolean(draft.is_active)} onChange={event => setCatalogDrafts(current => ({ ...current, [item.product_id]: { ...draft, is_active: event.target.checked } }))}/> Available</label><button type="button" className="portal-small-button" onClick={() => updateCatalog(item)}><Save size={14}/> Save</button><button type="button" className="portal-small-button portal-danger-button" onClick={() => deleteCatalogProduct(item)}><Trash2 size={14}/> Remove</button></div>
+          </article>; })}</div> : <p className="portal-panel-empty">No catalog products configured.</p>}
         </section>
+        <section className="portal-data-panel portal-add-product-panel"><header><div><h3>Add product</h3><p>Assign a new product to an empty machine slot.</p></div><Plus size={17}/></header><form className="portal-product-form" onSubmit={addCatalogProduct}><div className="portal-product-fields"><label>Slot<select required value={productForm.slot_id} onChange={event => setProductForm(current => ({ ...current, slot_id: event.target.value }))}><option value="">Choose empty slot</option>{slots.filter(slot => !slot.product_id).map(slot => <option key={slot.id} value={slot.id}>{slot.slot_code}</option>)}</select></label><label>Category<select required value={productForm.category_id} onChange={event => setProductForm(current => ({ ...current, category_id: event.target.value }))}><option value="">Choose category</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label><label>Name<input required value={productForm.name} onChange={event => setProductForm(current => ({ ...current, name: event.target.value }))}/></label><label>SKU<input required value={productForm.sku} onChange={event => setProductForm(current => ({ ...current, sku: event.target.value }))}/></label><label>Price (ETB)<input required type="number" min="0" step="0.01" value={productForm.price} onChange={event => setProductForm(current => ({ ...current, price: event.target.value }))}/></label></div><label className="portal-product-description">Description<textarea value={productForm.description} onChange={event => setProductForm(current => ({ ...current, description: event.target.value }))}/></label><div className="portal-product-actions"><label className="portal-upload-button"><Upload size={14}/> Product image<input type="file" accept="image/*" onChange={event => readProductImage(event, "new")}/></label><button type="submit" className="portal-primary-button"><Plus size={14}/> Add product</button></div></form></section>
         <section className="portal-data-panel" id="owner-inventory"><header><div><h3>Inventory</h3><p>Record stock adjustments by slot.</p></div></header>
           {inventory.length ? <div className="portal-record-list">{inventory.map(record => { const slot = slots.find(item => item.id === record.machine_slot_id); return <article className="portal-record-row" key={record.id}>
             <div className="portal-record-main"><strong>{slot?.slot_code || "Slot"}</strong><span>{record.quantity} available · {record.reserved_quantity} reserved</span></div>

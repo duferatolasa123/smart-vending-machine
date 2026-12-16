@@ -40,15 +40,20 @@ function bundledImage(profile) {
 }
 
 export function toKioskProduct(product) {
-  const profile = profileForProduct(product);
-  if (!profile) return null;
+  const profile = profileForProduct(product) || {
+    slotCode: product.slot_code,
+    key: `custom-${product.product_id}`,
+    name: product.name,
+    asset: "",
+    color: "custom",
+  };
   return {
     ...product,
     // Product name and price come from the catalog API (database). This profile
     // supplies only kiosk presentation and the bundled photo.
     name: product.name,
     price: product.price,
-    kioskImage: bundledImage(profile),
+    kioskImage: product.image_data || product.image_path || bundledImage(profile),
     kioskColor: profile.color,
     kioskOrder: products.indexOf(profile),
   };

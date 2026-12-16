@@ -71,6 +71,11 @@ class Product(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=True,
     )
 
+    image_data: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         default=True,

@@ -12,6 +12,7 @@ class StoreCatalogItem(BaseSchema):
     description: str | None
     price: Decimal
     image_path: str | None
+    image_data: str | None = None
     available_quantity: int
 
 

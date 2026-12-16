@@ -14,6 +14,7 @@ class ProductCreate(BaseSchema):
     description: str | None = None
     price: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
     image_path: str | None = Field(default=None, max_length=500)
+    image_data: str | None = Field(default=None, max_length=2_000_000)
     is_active: bool = True
 
 
@@ -25,6 +26,7 @@ class ProductUpdate(BaseSchema):
         default=None, ge=0, max_digits=12, decimal_places=2
     )
     image_path: str | None = Field(default=None, max_length=500)
+    image_data: str | None = Field(default=None, max_length=2_000_000)
     is_active: bool | None = None
 
 
@@ -36,4 +38,5 @@ class ProductResponse(TimestampSchema):
     description: str | None
     price: Decimal
     image_path: str | None
+    image_data: str | None = None
     is_active: bool

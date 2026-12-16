@@ -105,6 +105,7 @@ def create_product(
         description=product_data.description,
         price=product_data.price,
         image_path=product_data.image_path,
+        image_data=product_data.image_data,
         is_active=product_data.is_active,
     )
 

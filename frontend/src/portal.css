@@ -134,6 +134,27 @@
 .portal-inline-edit input:focus { outline: 2px solid color-mix(in srgb, var(--portal-accent) 24%, transparent); border-color: var(--portal-accent); }
 .portal-small-button { min-height: 32px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 9px; border: 0; border-radius: 8px; background: var(--portal-tint); color: var(--portal-accent-deep); font-size: 8px; font-weight: 850; }
 .portal-small-button:hover { filter: brightness(.97); }
+.portal-product-editor { padding: 14px 0; border-bottom: 1px solid #eeeaf2; }
+.portal-product-editor:last-child { border-bottom: 0; }
+.portal-product-editor-head { display: flex; align-items: center; gap: 10px; margin-bottom: 11px; }
+.portal-product-editor-head > div:nth-child(2) { flex: 1; min-width: 0; }
+.portal-product-editor-head strong, .portal-product-editor-head span { display: block; }
+.portal-product-editor-head strong { color: #302b40; font-size: 11px; }
+.portal-product-editor-head div:nth-child(2) span { margin-top: 3px; color: #9993a2; font-size: 8px; }
+.portal-product-thumb { width: 38px; height: 38px; display: grid; place-items: center; overflow: hidden; border-radius: 9px; background: var(--portal-tint); color: var(--portal-accent); }
+.portal-product-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.portal-product-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.portal-product-fields label, .portal-product-description { display: grid; gap: 4px; color: #81798d; font-size: 8px; font-weight: 700; }
+.portal-product-fields input, .portal-product-fields select, .portal-product-description textarea { width: 100%; min-height: 32px; padding: 7px 8px; border: 1px solid #e8e3ed; border-radius: 8px; background: #fff; color: #302b40; font: inherit; font-size: 10px; }
+.portal-product-description { margin-top: 8px; }
+.portal-product-description textarea { min-height: 46px; resize: vertical; }
+.portal-product-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.portal-upload-button, .portal-check-label { display: inline-flex; align-items: center; gap: 5px; color: #81798d; font-size: 8px; font-weight: 700; cursor: pointer; }
+.portal-upload-button input { display: none; }
+.portal-check-label input { accent-color: var(--portal-accent); }
+.portal-primary-button { min-height: 34px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--portal-accent); color: #fff; font-size: 9px; font-weight: 850; cursor: pointer; }
+.portal-danger-button { color: #b33b4c; background: #fff0f2; }
+@media (max-width: 720px) { .portal-product-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .portal-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; clip-path: inset(50%); }
 .portal-panel-empty { margin: 0; padding: 18px 10px; color: #96909f; font-size: 10px; text-align: center; }
 .portal-orders-panel { grid-column: 1 / -1; }

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
 from app.models.admins import Admin
+from app.models.categories import Category
 from app.models.inventory import Inventory
 from app.models.inventory_movements import InventoryMovement
 from app.models.machine_admin_assignments import MachineAdminAssignment
@@ -23,6 +24,7 @@ from app.schemas.inventory import InventoryAdjustment, InventoryResponse
 from app.schemas.order import OrderResponse
 from app.schemas.owner import (
     OwnerCatalogProductResponse,
+    OwnerCatalogProductCreate,
     OwnerCatalogProductUpdate,
     OwnerMachineStatusResponse,
     OwnerSalesSummaryResponse,
@@ -154,27 +156,94 @@ def get_owned_machine_catalog(
     """Return the machine-specific catalog and prices."""
 
     rows = db.execute(
-        select(MachineProduct, Product)
-        .join(Product, Product.id == MachineProduct.product_id)
+        select(MachineSlot, Product, MachineProduct, Inventory)
+        .join(Product, Product.id == MachineSlot.product_id)
+        .join(MachineProduct, (MachineProduct.product_id == Product.id) & (MachineProduct.machine_id == machine.id))
+        .outerjoin(Inventory, Inventory.machine_slot_id == MachineSlot.id)
         .where(MachineProduct.machine_id == machine.id)
+        .where(MachineSlot.machine_id == machine.id, MachineSlot.is_active.is_(True))
         .order_by(Product.name.asc())
     ).all()
 
     return [
         OwnerCatalogProductResponse(
             machine_id=machine.id,
-            product_id=machine_product.product_id,
+            product_id=product.id,
+            slot_id=slot.id,
+            category_id=product.category_id,
             name=product.name,
             sku=product.sku,
             description=product.description,
             price=machine_product.price,
             image_path=product.image_path,
+            image_data=product.image_data,
+            available_quantity=inventory.available_quantity if inventory else 0,
+            capacity=slot.capacity,
             is_active=machine_product.is_active and product.is_active,
             created_at=machine_product.created_at,
             updated_at=machine_product.updated_at,
         )
-        for machine_product, product in rows
+        for slot, product, machine_product, inventory in rows
     ]
+
+
+@router.post(
+    "/machines/{machine_id}/catalog",
+    response_model=OwnerCatalogProductResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_owned_machine_catalog_product(
+    machine_id: UUID,
+    product_data: OwnerCatalogProductCreate,
+    machine: Machine = Depends(require_machine_operator("catalog:write")),
+    db: Session = Depends(get_db),
+) -> OwnerCatalogProductResponse:
+    slot = db.scalar(select(MachineSlot).where(
+        MachineSlot.id == product_data.slot_id,
+        MachineSlot.machine_id == machine.id,
+        MachineSlot.is_active.is_(True),
+    ))
+    category = db.scalar(select(Category).where(
+        Category.id == product_data.category_id,
+        Category.is_active.is_(True),
+    ))
+    if slot is None:
+        raise HTTPException(status_code=404, detail="An active empty machine slot is required.")
+    if slot.product_id is not None:
+        raise HTTPException(status_code=409, detail="That slot already has a product assigned.")
+    if category is None:
+        raise HTTPException(status_code=400, detail="The selected product category is inactive or missing.")
+    if db.scalar(select(Product.id).where(Product.sku == product_data.sku.strip())) is not None:
+        raise HTTPException(status_code=409, detail="A product with this SKU already exists.")
+    product = Product(
+        category_id=category.id,
+        name=product_data.name.strip(),
+        sku=product_data.sku.strip(),
+        description=product_data.description,
+        price=product_data.price,
+        image_path=product_data.image_path,
+        image_data=product_data.image_data,
+        is_active=True,
+    )
+    db.add(product)
+    db.flush()
+    slot.product_id = product.id
+    machine_product = MachineProduct(machine_id=machine.id, product_id=product.id, price=product_data.price, is_active=True)
+    db.add(machine_product)
+    if db.scalar(select(Inventory.id).where(Inventory.machine_slot_id == slot.id)) is None:
+        db.add(Inventory(machine_slot_id=slot.id, quantity=0, reserved_quantity=0))
+    try:
+        db.commit()
+        db.refresh(machine_product)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="The product could not be added to this machine.") from exc
+    return OwnerCatalogProductResponse(
+        machine_id=machine.id, product_id=product.id, slot_id=slot.id, category_id=product.category_id,
+        name=product.name, sku=product.sku, description=product.description, price=machine_product.price,
+        image_path=product.image_path, image_data=product.image_data, available_quantity=0, capacity=slot.capacity,
+        is_active=True, created_at=machine_product.created_at, updated_at=machine_product.updated_at,
+    )
 
 
 @router.patch(
@@ -202,6 +271,20 @@ def update_owned_machine_catalog_product(
         raise HTTPException(status_code=404, detail="Machine product not found.")
 
     update_values = update_data.model_dump(exclude_unset=True)
+    for field in ("category_id", "name", "sku", "description", "image_data"):
+        if field in update_values:
+            if field == "category_id":
+                category = db.scalar(select(Category).where(Category.id == update_values[field], Category.is_active.is_(True)))
+                if category is None:
+                    raise HTTPException(status_code=400, detail="The selected product category is inactive or missing.")
+            if field == "sku":
+                update_values[field] = update_values[field].strip()
+                duplicate = db.scalar(select(Product.id).where(Product.sku == update_values[field], Product.id != product.id))
+                if duplicate is not None:
+                    raise HTTPException(status_code=409, detail="A product with this SKU already exists.")
+            if field == "name":
+                update_values[field] = update_values[field].strip()
+            setattr(product, field, update_values[field])
     if "price" in update_values:
         machine_product.price = update_values["price"]
     if "is_active" in update_values:
@@ -210,18 +293,42 @@ def update_owned_machine_catalog_product(
     db.commit()
     db.refresh(machine_product)
 
+    slot = db.scalar(select(MachineSlot).where(MachineSlot.machine_id == machine.id, MachineSlot.product_id == product.id, MachineSlot.is_active.is_(True)))
+    inventory = db.scalar(select(Inventory).where(Inventory.machine_slot_id == slot.id)) if slot else None
     return OwnerCatalogProductResponse(
         machine_id=machine.id,
         product_id=machine_product.product_id,
+        slot_id=slot.id if slot else None,
+        category_id=product.category_id,
         name=product.name,
         sku=product.sku,
         description=product.description,
         price=machine_product.price,
         image_path=product.image_path,
+        image_data=product.image_data,
+        available_quantity=inventory.available_quantity if inventory else 0,
+        capacity=slot.capacity if slot else 0,
         is_active=machine_product.is_active and product.is_active,
         created_at=machine_product.created_at,
         updated_at=machine_product.updated_at,
     )
+
+
+@router.delete("/machines/{machine_id}/catalog/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_owned_machine_catalog_product(
+    machine_id: UUID,
+    product_id: UUID,
+    machine: Machine = Depends(require_machine_operator("catalog:write")),
+    db: Session = Depends(get_db),
+) -> None:
+    machine_product = db.scalar(select(MachineProduct).where(MachineProduct.machine_id == machine.id, MachineProduct.product_id == product_id))
+    if machine_product is None:
+        raise HTTPException(status_code=404, detail="Machine product not found.")
+    slots = db.scalars(select(MachineSlot).where(MachineSlot.machine_id == machine.id, MachineSlot.product_id == product_id)).all()
+    for slot in slots:
+        slot.product_id = None
+    machine_product.is_active = False
+    db.commit()
 
 
 @router.get(

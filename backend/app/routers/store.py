@@ -62,6 +62,7 @@ def get_store_catalog(
             description=product.description,
             price=machine_product.price,
             image_path=product.image_path,
+            image_data=product.image_data,
             available_quantity=(
                 inventory.available_quantity if inventory is not None else 0
             ),
