@@ -83,7 +83,7 @@ def list_company_admins(
         .join(Role, Role.id == admin_roles.c.role_id)
         .join(MachineAdminAssignment, MachineAdminAssignment.admin_id == Admin.id, isouter=True)
         .join(Machine, Machine.id == MachineAdminAssignment.machine_id, isouter=True)
-        .where(Role.code == "MACHINE_ADMIN")
+        .where(Role.code == "OWNER_ADMIN")
         .order_by(Admin.created_at.desc())
     ).all()
     return [CompanyAdminResponse(
@@ -105,28 +105,18 @@ def create_company_admin(
     db: Session = Depends(get_db),
     current_admin: Admin = Depends(require_company_admin),
 ) -> CompanyAdminResponse:
-    """Create a machine-admin account and activate its machine assignment."""
-
-    machine = db.get(Machine, admin_data.machine_id)
-    if machine is None or not machine.is_active or machine.lifecycle_status not in COMPANY_ASSIGNABLE_LIFECYCLES:
-        raise HTTPException(status_code=400, detail="That machine is not available for assignment.")
-    if db.scalar(select(MachineOwnership.id).where(
-        MachineOwnership.machine_id == machine.id,
-        MachineOwnership.status.in_(("PENDING", "ACTIVE", "TRANSFER_PENDING")),
-    )) is not None or db.scalar(select(MachineAdminAssignment.id).where(
-        MachineAdminAssignment.machine_id == machine.id,
-        MachineAdminAssignment.status.in_(("INVITED", "ACTIVE")),
-    )) is not None:
-        raise HTTPException(status_code=409, detail="That machine is already assigned or owned.")
+    """Create the one administrator responsible for owner workspace operations."""
+    owner_role = db.scalar(select(Role).where(Role.code == "OWNER_ADMIN"))
+    if owner_role is None:
+        owner_role = Role(code="OWNER_ADMIN", name="Owner Workspace Administrator", description="Controls the owner workspace and owned-machine operations.", is_system=True)
+        db.add(owner_role)
+        db.flush()
+    if db.scalar(select(Admin.id).join(admin_roles, admin_roles.c.admin_id == Admin.id).where(admin_roles.c.role_id == owner_role.id, Admin.is_active.is_(True))) is not None:
+        raise HTTPException(status_code=409, detail="The owner workspace administrator already exists.")
     email = str(admin_data.email).strip().lower()
     if db.scalar(select(Admin.id).where(Admin.email == email)) is not None:
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
 
-    role = db.scalar(select(Role).where(Role.code == "MACHINE_ADMIN"))
-    if role is None:
-        role = Role(code="MACHINE_ADMIN", name="Machine Administrator", description="Delegated control of assigned machines.", is_system=True)
-        db.add(role)
-        db.flush()
     now = datetime.now(timezone.utc)
     new_admin = Admin(
         full_name=admin_data.full_name,
@@ -134,20 +124,10 @@ def create_company_admin(
         password_hash=hash_password(admin_data.password.get_secret_value()),
         password_set_at=now,
         is_active=True,
-        roles=[role],
+        roles=[owner_role],
     )
     db.add(new_admin)
     db.flush()
-    assignment = MachineAdminAssignment(
-        machine_id=machine.id,
-        admin_id=new_admin.id,
-        assigned_by_admin_id=current_admin.id,
-        status="ACTIVE",
-        permissions=MACHINE_ADMIN_PERMISSIONS,
-        invited_at=now,
-        accepted_at=now,
-    )
-    db.add(assignment)
     try:
         db.commit()
         db.refresh(new_admin)
@@ -159,9 +139,9 @@ def create_company_admin(
         full_name=new_admin.full_name,
         email=new_admin.email,
         is_active=new_admin.is_active,
-        machine_id=machine.id,
-        machine_name=machine.name,
-        assignment_status=assignment.status,
+        machine_id=None,
+        machine_name=None,
+        assignment_status="ACTIVE",
         created_at=new_admin.created_at,
         updated_at=new_admin.updated_at,
     )
