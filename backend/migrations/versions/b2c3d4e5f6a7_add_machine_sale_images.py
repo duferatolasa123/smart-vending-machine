@@ -1,15 +1,15 @@
 """add uploaded images to machine sale listings
 
-Revision ID: a1b2c3d4e5f6
-Revises: f3c4d5e6f7a8
+Revision ID: b2c3d4e5f6a7
+Revises: a6b7c8d9e0f1
 """
 
 from alembic import op
 import sqlalchemy as sa
 
 
-revision = "a1b2c3d4e5f6"
-down_revision = "f3c4d5e6f7a8"
+revision = "b2c3d4e5f6a7"
+down_revision = "a6b7c8d9e0f1"
 branch_labels = None
 depends_on = None
 
