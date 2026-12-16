@@ -349,6 +349,12 @@
 .portal-sales-image-preview { width: min(100%, 260px); max-height: 170px; object-fit: contain; border: 1px solid var(--portal-border); border-radius: 12px; background: #f6f3f8; }
 .portal-ownership-panel { margin-top: 20px; }
 .portal-ownership-panel > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; margin-bottom: 18px; }
+.portal-owner-assignment-form { display: grid; grid-template-columns: minmax(190px, 1.15fr) repeat(2, minmax(160px, 1fr)) auto; align-items: end; gap: 12px; margin: 0 0 18px; padding: 16px; border: 1px solid #e9e4ed; border-radius: 13px; background: linear-gradient(135deg, #fbfafc, #f5f7f1); }
+.portal-owner-assignment-form label { display: grid; gap: 6px; color: #474156; font-size: 9px; font-weight: 800; }
+.portal-owner-assignment-form input, .portal-owner-assignment-form select { width: 100%; min-height: 43px; padding: 0 11px; border: 1px solid #e2dde7; border-radius: 9px; background: #fff; color: #29253b; font: inherit; font-size: 11px; outline-color: var(--portal-accent); }
+.portal-owner-assignment-form small { color: #928b9d; font-size: 8px; font-weight: 400; line-height: 1.4; }
+.portal-owner-assignment-form .portal-login-submit { min-height: 43px; white-space: nowrap; }
+.portal-owner-assignment-form input:focus, .portal-owner-assignment-form select:focus { border-color: var(--portal-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--portal-accent) 12%, transparent); }
 .portal-ownership-panel > header svg { color: var(--portal-accent); }
 .portal-ownership-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .portal-ownership-card { display: grid; gap: 14px; padding: 16px; border: 1px solid #e9e5ed; border-radius: 14px; background: #fff; }
@@ -369,6 +375,8 @@
   .portal-role-navigation-links { width: 100%; justify-content: flex-start; gap: 4px; }
   .portal-role-link { flex: 1 1 auto; min-height: 39px; padding: 0 9px; font-size: 9px; }
   .portal-admin-layout { grid-template-columns: 1fr; }
+  .portal-owner-assignment-form { grid-template-columns: 1fr; padding: 13px; }
+  .portal-owner-assignment-form .portal-login-submit { width: 100%; justify-content: center; }
   .portal-ownership-grid { grid-template-columns: 1fr; }
 }
 

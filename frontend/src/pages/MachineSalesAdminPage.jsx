@@ -12,7 +12,7 @@ export default function MachineSalesAdminPage() {
   const token = sessionStorage.getItem(TOKEN_KEY) || "";
   const [listings, setListings] = useState([]);
   const [ownership, setOwnership] = useState([]);
-  const [ownerDrafts, setOwnerDrafts] = useState({});
+  const [ownerForm, setOwnerForm] = useState({ machine_id: "", owner_name: "", owner_email: "" });
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -20,14 +20,20 @@ export default function MachineSalesAdminPage() {
 
   async function loadListings() {
     if (!token) return;
-    try {
-      const [nextListings, nextOwnership] = await Promise.all([
-        apiRequest("/api/company/sales/machines", { token }),
-        apiRequest("/api/company/ownership", { token }),
-      ]);
-      setListings(nextListings);
+    const [listingsResult, ownershipResult] = await Promise.allSettled([
+      apiRequest("/api/company/sales/machines", { token }),
+      apiRequest("/api/company/ownership", { token }),
+    ]);
+    if (listingsResult.status === "fulfilled") setListings(listingsResult.value);
+    else setError(listingsResult.reason.message || "Could not load sale listings.");
+    if (ownershipResult.status === "fulfilled") {
+      const nextOwnership = ownershipResult.value;
       setOwnership(nextOwnership);
-    } catch (requestError) { setError(requestError.message); }
+      setOwnerForm(current => ({ ...current, machine_id: nextOwnership.some(machine => machine.machine_id === current.machine_id && machine.ownership_status === "AVAILABLE") ? current.machine_id : nextOwnership.find(machine => machine.ownership_status === "AVAILABLE")?.machine_id || "" }));
+    } else {
+      setOwnership([]);
+      setError(current => [current, ownershipResult.reason.message || "Could not load registered machines for owner assignment."].filter(Boolean).join(" "));
+    }
   }
 
   useEffect(() => { loadListings(); }, []);
@@ -55,16 +61,15 @@ export default function MachineSalesAdminPage() {
     finally { setBusy(false); }
   }
 
-  function updateOwnerDraft(machineId, field, value) {
-    setOwnerDrafts(current => ({ ...current, [machineId]: { ...current[machineId], [field]: value } }));
-  }
-
-  async function assignOwner(machine) {
-    const draft = ownerDrafts[machine.machine_id] || {};
+  async function assignOwner(event) {
+    event.preventDefault();
+    const machine = ownership.find(item => item.machine_id === ownerForm.machine_id && item.ownership_status === "AVAILABLE");
+    if (!machine) { setError("Select an available registered machine before assigning its owner."); return; }
     setBusy(true); setError(""); setMessage("");
     try {
-      const result = await apiRequest(`/api/company/machines/${machine.machine_id}/owner`, { method: "POST", token, body: JSON.stringify({ owner_name: draft.owner_name, owner_email: draft.owner_email }) });
+      const result = await apiRequest(`/api/company/machines/${machine.machine_id}/owner`, { method: "POST", token, body: JSON.stringify({ owner_name: ownerForm.owner_name, owner_email: ownerForm.owner_email }) });
       setMessage(result.activation_token ? `Owner assigned. Share this activation token securely: ${result.activation_token}` : "Owner assigned successfully.");
+      setOwnerForm({ machine_id: "", owner_name: "", owner_email: "" });
       await loadListings();
     } catch (requestError) { setError(requestError.message || "Could not assign owner."); }
     finally { setBusy(false); }
@@ -126,10 +131,16 @@ export default function MachineSalesAdminPage() {
     </div>
     <section className="portal-data-panel portal-ownership-panel">
       <header><div><span className="portal-eyebrow">MANUFACTURER CONTROL</span><h3>Machine ownership</h3><p>Assign an owner when a machine is sold, or release it back to the available pool.</p></div><UserRound size={19}/></header>
-      <div className="portal-ownership-grid">{ownership.map(machine => <article className="portal-ownership-card" key={machine.machine_id}>
+      <form className="portal-owner-assignment-form" onSubmit={assignOwner}>
+        <label>Available machine<select required value={ownerForm.machine_id} onChange={event => setOwnerForm(current => ({ ...current, machine_id: event.target.value }))} disabled={!ownership.some(machine => machine.ownership_status === "AVAILABLE")}><option value="">{ownership.some(machine => machine.ownership_status === "AVAILABLE") ? "Choose a registered machine" : "No unassigned machines available"}</option>{ownership.filter(machine => machine.ownership_status === "AVAILABLE").map(machine => <option value={machine.machine_id} key={machine.machine_id}>{machine.machine_code} — {machine.machine_name}</option>)}</select><small>Only active registered machines without an owner are available here.</small></label>
+        <label>Owner full name<input required minLength="2" value={ownerForm.owner_name} onChange={event => setOwnerForm(current => ({ ...current, owner_name: event.target.value }))} placeholder="Enter the new owner’s name" /></label>
+        <label>Owner email<input required type="email" value={ownerForm.owner_email} onChange={event => setOwnerForm(current => ({ ...current, owner_email: event.target.value }))} placeholder="owner@example.com" /></label>
+        <button className="portal-login-submit" type="submit" disabled={busy || !ownerForm.machine_id || !ownerForm.owner_name || !ownerForm.owner_email}><span>{busy ? "ASSIGNING..." : "ASSIGN MACHINE OWNER"}</span><UserRound size={15}/></button>
+      </form>
+      {ownership.length ? <div className="portal-ownership-grid">{ownership.map(machine => <article className="portal-ownership-card" key={machine.machine_id}>
         <div className="portal-machine-card-top"><div><span className="portal-machine-code">{machine.machine_code}</span><h3>{machine.machine_name}</h3></div><span className={`portal-status-pill ${machine.ownership_status === "AVAILABLE" ? "is-online" : "is-offline"}`}><i/>{machine.ownership_status}</span></div>
-        {machine.owner_email ? <><p className="portal-owner-detail"><b>{machine.owner_name}</b><span>{machine.owner_email}</span></p><button className="portal-secondary-action portal-owner-action" type="button" onClick={() => unassignOwner(machine)} disabled={busy}><UserX size={15}/> UNASSIGN OWNER</button></> : <div className="portal-owner-form"><input placeholder="Owner full name" value={ownerDrafts[machine.machine_id]?.owner_name || ""} onChange={event => updateOwnerDraft(machine.machine_id, "owner_name", event.target.value)} /><input type="email" placeholder="Owner email" value={ownerDrafts[machine.machine_id]?.owner_email || ""} onChange={event => updateOwnerDraft(machine.machine_id, "owner_email", event.target.value)} /><button className="portal-login-submit" type="button" onClick={() => assignOwner(machine)} disabled={busy || !ownerDrafts[machine.machine_id]?.owner_name || !ownerDrafts[machine.machine_id]?.owner_email}><span>ASSIGN OWNER</span><UserRound size={15}/></button></div>}
-      </article>)}</div>
+        {machine.owner_email ? <><p className="portal-owner-detail"><b>{machine.owner_name}</b><span>{machine.owner_email}</span></p><button className="portal-secondary-action portal-owner-action" type="button" onClick={() => unassignOwner(machine)} disabled={busy}><UserX size={15}/> UNASSIGN OWNER</button></> : <p className="portal-panel-empty">Available for owner assignment.</p>}
+      </article>)}</div> : <div className="portal-empty-state"><span><UserRound size={22}/></span><h2>No registered machines available</h2><p>Register an individual physical machine before assigning it to an owner. Sale catalog model listings alone cannot be assigned.</p></div>}
     </section>
   </section>;
 }
