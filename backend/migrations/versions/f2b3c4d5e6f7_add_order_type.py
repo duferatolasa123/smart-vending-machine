@@ -17,16 +17,25 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "orders",
-        sa.Column(
-            "order_type",
-            sa.String(length=30),
-            nullable=False,
-            server_default="PRODUCT",
-        ),
-    )
-    op.alter_column("orders", "order_type", server_default=None)
+    # Batch mode keeps this migration compatible with SQLite development
+    # databases while remaining valid for PostgreSQL production databases.
+    bind = op.get_bind()
+    order_columns = {
+        column["name"] for column in sa.inspect(bind).get_columns("orders")
+    }
+    if "order_type" not in order_columns:
+        op.add_column(
+            "orders",
+            sa.Column(
+                "order_type",
+                sa.String(length=30),
+                nullable=True if bind.dialect.name == "sqlite" else False,
+                server_default=None if bind.dialect.name == "sqlite" else "PRODUCT",
+            ),
+        )
+    op.execute("UPDATE orders SET order_type = 'PRODUCT' WHERE order_type IS NULL")
+    if bind.dialect.name != "sqlite":
+        op.alter_column("orders", "order_type", server_default=None)
 
 
 def downgrade() -> None:

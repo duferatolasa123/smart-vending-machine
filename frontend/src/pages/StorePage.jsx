@@ -6,6 +6,9 @@ import { useCart } from "../context/CartContext";
 import { apiRequest } from "../services/api";
 import { sortKioskProducts, toKioskProduct } from "../data/kioskProducts";
 
+const KIOSK_MODE = import.meta.env.VITE_KIOSK_MODE === "true";
+const KIOSK_MACHINE_ID = (import.meta.env.VITE_MACHINE_ID || "").trim();
+
 export default function StorePage() {
   const [catalog, setCatalog] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -21,10 +24,21 @@ export default function StorePage() {
       apiRequest("/api/machines/")
         .then(machines => {
           if (!active) return;
-          const selected = machines.find(item => item.status === "online" && item.is_active) || null;
+          const configured = KIOSK_MACHINE_ID
+            ? machines.find(item => item.id === KIOSK_MACHINE_ID)
+            : null;
+          const selected = configured
+            ? (configured.status === "online" && configured.is_active ? configured : null)
+            : (!KIOSK_MODE ? machines.find(item => item.status === "online" && item.is_active) : null);
           if (selected) chooseMachine(selected);
           else {
-            setCatalogError("No machine available");
+            setCatalogError(
+              KIOSK_MODE && !KIOSK_MACHINE_ID
+                ? "This kiosk is not configured with a machine ID"
+                : KIOSK_MODE && configured
+                  ? "This machine is offline"
+                  : "No machine available",
+            );
             setLoading(false);
           }
         })

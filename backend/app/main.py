@@ -29,20 +29,14 @@ app = FastAPI(
     version="1.0.0",
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=list(dict.fromkeys([
-        settings.frontend_origin.rstrip("/"),
-        *(
-            ["http://localhost:5173", "http://127.0.0.1:5173"]
-            if settings.environment.lower() != "production"
-            else []
-        ),
-    ])),
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+cors_origins = list(dict.fromkeys([
+    settings.frontend_origin.rstrip("/"),
+    *(
+        ["http://localhost:5173", "http://127.0.0.1:5173"]
+        if settings.environment.lower() != "production"
+        else []
+    ),
+]))
 
 # Register API routers.
 app.include_router(health_router)
@@ -70,3 +64,14 @@ def root() -> dict[str, str]:
         "message": "Smart Vending Machine API is running",
         "status": "online",
     }
+
+
+# Keep CORS as the outermost application middleware so unhandled server errors
+# still include the CORS headers required by the hosted kiosk frontend.
+app = CORSMiddleware(
+    app=app,
+    allow_origins=cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)

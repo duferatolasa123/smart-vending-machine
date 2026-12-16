@@ -1,71 +1,189 @@
-# Raspberry Pi kiosk and Arduino bridge
+# Raspberry Pi online kiosk and Arduino bridge
 
-The Raspberry Pi is the machine-side gateway. It should run:
+The Raspberry Pi is the machine-side device. The Pi does **not** host the
+database or payment service. It connects outbound over HTTPS to the hosted
+backend and runs two local processes:
 
-1. The customer kiosk browser, serving the built `frontend` application.
-2. A small hardware bridge that polls the hosted backend for dispense jobs.
-3. A USB serial connection to the Arduino that drives motors and reads the drop sensor.
+1. A Chromium kiosk showing only the customer vending flow.
+2. `bridge_runner.py`, which polls the hosted backend and controls the local
+   Arduino over USB serial.
 
-The Arduino must not be exposed to the public internet. The hosted backend remains the source of truth for payment, inventory, and job state.
+The Arduino must never be exposed to the public internet. The hosted backend
+remains the source of truth for products, prices, payments, inventory, orders,
+and dispense state.
 
-## Dispense flow
+## Online architecture
 
 ```text
-Customer -> Pi kiosk -> hosted API -> queued dispense job
-                                      ^
-Pi bridge -- HTTPS + X-Machine-Token
-    |
-    +-- USB serial -> Arduino -> motor + delivery sensor
-    |
-    +-- HTTPS result -> hosted API
+Customer touchscreen
+        |
+        v
+Pi Chromium kiosk: /shop -> /checkout -> /payment -> /order/{id}
+        | HTTPS (public frontend API)
+        v
+Hosted backend + PostgreSQL + Chapa
+        ^ HTTPS + X-Machine-Token
+        |
+Pi bridge_runner.py
+        |
+        +-- USB serial -> Arduino -> motors + delivery sensor
 ```
 
-The bridge uses these existing backend endpoints:
+The kiosk build redirects every non-customer route back to `/shop` when
+`VITE_KIOSK_MODE=true`. The final collection confirmation is shown only when
+the backend has received a completed dispense result with
+`sensor_confirmed=true`.
+
+## 1. Prepare the hosted services
+
+Deploy the backend and frontend somewhere with HTTPS. Configure the backend
+with PostgreSQL and live Chapa settings as described in
+[`PAYMENT_DEPLOYMENT.md`](../PAYMENT_DEPLOYMENT.md). The backend must be
+reachable from the Pi at `https://YOUR-BACKEND-DOMAIN`.
+
+Create or provision one machine record per physical machine. Save the
+following values for this Pi:
+
+- `MACHINE_ID`: the machine UUID;
+- `MACHINE_TOKEN`: the one-time machine credential returned by the company
+  machine-credential endpoint.
+
+The machine token is a secret. Store it only on the Pi; never put it in the
+frontend `.env`, browser JavaScript, Arduino firmware, or Git.
+
+## 2. Build the Pi-only frontend
+
+From the repository's `frontend` directory on the Pi:
+
+```bash
+cp .env.kiosk.example .env
+nano .env
+npm install
+npm run build
+```
+
+Set the values in `frontend/.env`:
+
+```dotenv
+VITE_API_BASE_URL=https://YOUR-BACKEND-DOMAIN
+VITE_KIOSK_MODE=true
+VITE_MACHINE_ID=YOUR-MACHINE-UUID
+```
+
+`VITE_MACHINE_ID` is required for kiosk mode. The kiosk refuses to select a
+different machine, even if another online machine is returned by the API.
+
+Serve `frontend/dist` with Nginx or another local static web server. Configure
+the server to fall back to `index.html` so direct `/shop`, `/checkout`, and
+`/order/...` loads work.
+
+Example Chromium launch:
+
+```bash
+chromium --kiosk --noerrdialogs --disable-session-crashed-bubble \
+  --disable-infobars http://127.0.0.1/shop
+```
+
+The Pi needs internet access for the hosted API, Chapa payment page, and
+payment verification. The frontend itself can be served locally from the Pi.
+
+## 3. Install and configure the bridge
+
+On Raspberry Pi OS:
+
+```bash
+cd raspberry_pi
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+cp bridge-env.example bridge.env
+nano bridge.env
+```
+
+Example `bridge.env`:
+
+```dotenv
+BACKEND_URL=https://YOUR-BACKEND-DOMAIN
+MACHINE_ID=YOUR-MACHINE-UUID
+MACHINE_TOKEN=YOUR-MACHINE-TOKEN
+SERIAL_PORT=/dev/ttyACM0
+SERIAL_BAUD=115200
+FIRMWARE_VERSION=pi-bridge-1.0
+POLL_SECONDS=2
+HEARTBEAT_SECONDS=30
+```
+
+Start it manually for commissioning:
+
+```bash
+. raspberry_pi/.venv/bin/activate
+python raspberry_pi/bridge_runner.py
+```
+
+The runner sends a machine heartbeat, claims only jobs for its configured
+machine, sends the movement command to the Arduino, and reports the final
+sensor result to the hosted backend.
+
+## 4. Run the bridge as a service
+
+Create `/etc/systemd/system/smartvend-bridge.service`:
+
+```ini
+[Unit]
+Description=SmartVend Raspberry Pi bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/smartvend/raspberry_pi
+EnvironmentFile=/opt/smartvend/raspberry_pi/bridge.env
+ExecStart=/opt/smartvend/raspberry_pi/.venv/bin/python bridge_runner.py
+Restart=always
+RestartSec=5
+User=pi
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Enable it:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now smartvend-bridge
+sudo journalctl -u smartvend-bridge -f
+```
+
+The bridge must be running before accepting real paid orders. If it stops,
+the backend heartbeat will mark the machine offline and new orders should not
+be accepted for that machine.
+
+## Dispense flow and safety contract
+
+The bridge uses:
 
 - `GET /api/mcu/{machine_id}/dispense/next`
 - `POST /api/mcu/{machine_id}/dispense/{job_id}/result`
+- `POST /api/mcu/{machine_id}/heartbeat`
 
-Send the machine token in the `X-Machine-Token` header. Store it only on the Pi, never in the frontend or Arduino firmware repository.
-
-## XY gantry dispense contract
-
-Each `machine_slots` row now stores the calibrated pickup position in
-millimetres: `x_position_mm`, `y_position_mm`, and `pickup_height_mm`. The
-demo seed maps the six products to a 3-column by 2-row shelf. These values are
-machine calibration data, not customer input; adjust them after homing and
-testing the real frame.
-
-The backend's `GET .../dispense/next` response uses protocol version `2.0` and
-includes `gantry_profile=XY_GRAB_RELEASE_V1` plus the slot coordinates. The Pi
-must execute this sequence:
-
-1. Home X and Y and verify both limit switches.
-2. Move the belt/pulley carriage to `(x_position_mm, y_position_mm)`.
-3. Lower the grabber to `pickup_height_mm`, close it, and verify the grip.
-4. Raise the grabber, move to the customer pickup tray, lower, open the grabber,
-   and retract to the safe position.
-5. Wait for the delivery sensor. Only then report `COMPLETED` with
-   `sensor_confirmed=true`.
-
-The backend will decrement inventory and mark the order complete only after
-that sensor-confirmed result. A timeout, jam, failed homing check, failed grip,
-or missing sensor signal must be reported as `FAILED`.
-
-## Arduino serial contract
-
-Use a newline-delimited command/response protocol with an idempotent `command_id`. A bridge implementation should send a command equivalent to:
+The Arduino command is newline-delimited and correlated by `command_id`:
 
 ```text
 DISPENSE_V2 command_id=<id> x_mm=<x> y_mm=<y> pickup_z_mm=<z> quantity=<quantity> sensor_timeout=<seconds>
 ```
 
-The Arduino should respond with progress and a final result, for example:
+For an XY gantry, the Arduino must home both axes, move to the slot
+coordinates, grip the product, release it in the collection tray, and wait for
+the delivery sensor. Only this response is a successful delivery:
 
 ```text
-STARTED command_id=<id> profile=XY_GRAB_RELEASE_V1
 COMPLETED command_id=<id> sensor_confirmed=true sensor_event_id=<id>
 ```
 
-On timeout, jam, invalid channel, or a missing delivery-sensor signal, return `FAILED` with an error code. The Pi bridge then forwards the final status to the backend. Do not report `COMPLETED` unless the physical delivery sensor confirms the item.
+Timeouts, jams, failed homing, failed grip, invalid channels, and missing
+sensor signals must return `FAILED`. Never report `COMPLETED` based only on
+motor movement.
 
-Before connecting motors, confirm the Arduino board, motor-driver pins, sensor type, serial baud rate, motor run time, and electrical power isolation. Those hardware values cannot be safely guessed from this repository.
+Before connecting motors, verify the Arduino board, motor-driver pins, sensor
+type, serial baud rate, motor timing, emergency stop, and electrical power
+isolation. Those values cannot be safely inferred from this repository.
