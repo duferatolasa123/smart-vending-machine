@@ -43,6 +43,7 @@ def _machine_fallback_listing(machine: Machine) -> MachineSaleListingResponse:
             "Firmware": machine.firmware_version or "Not reported",
         },
         is_published=True,
+        is_machine_record=True,
         created_at=machine.created_at,
         updated_at=machine.updated_at,
     )
@@ -55,7 +56,7 @@ def _with_unlisted_machines(
     listed_codes = {listing.model_code.strip().upper() for listing in listings}
     machines = db.scalars(
         select(Machine)
-        .where(Machine.is_active.is_(True))
+        .where(Machine.is_active.is_(True), Machine.is_for_sale.is_(True))
         .order_by(Machine.created_at.asc())
     ).all()
     return listings + [
@@ -112,6 +113,33 @@ def create_machine_sale_listing(
         raise HTTPException(status_code=409, detail="That machine model code already exists.") from exc
     db.refresh(listing)
     return MachineSaleListingResponse.model_validate(listing)
+
+
+@router.delete(
+    "/company/sales/machines/{listing_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_machine_sale_listing(
+    listing_id: UUID,
+    db: Session = Depends(get_db),
+    _admin: Admin = Depends(require_company_admin),
+) -> None:
+    """Remove a sale listing without deleting the physical machine record."""
+
+    listing = db.get(MachineSaleListing, listing_id)
+    if listing is None:
+        machine = db.get(Machine, listing_id)
+        if machine is None:
+            raise HTTPException(status_code=404, detail="Machine sale listing not found.")
+        machine.is_for_sale = False
+        db.commit()
+        return
+
+    machine = db.scalar(select(Machine).where(Machine.machine_code == listing.model_code))
+    if machine is not None:
+        machine.is_for_sale = False
+    db.delete(listing)
+    db.commit()
 
 
 @router.patch(

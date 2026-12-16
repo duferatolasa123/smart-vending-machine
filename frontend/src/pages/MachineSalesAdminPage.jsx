@@ -1,4 +1,4 @@
-import { ArrowLeft, BadgeCheck, LogOut, Plus, Save, Tag, Upload, UserRound, UserX } from "lucide-react";
+import { ArrowLeft, BadgeCheck, LogOut, Plus, Save, Tag, Trash2, Upload, UserRound, UserX } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiRequest } from "../services/api";
@@ -77,6 +77,17 @@ export default function MachineSalesAdminPage() {
     finally { setBusy(false); }
   }
 
+  async function deleteListing(listing) {
+    if (!window.confirm(`Remove ${listing.name} from the public sales catalog? The physical machine will not be deleted.`)) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await apiRequest(`/api/company/sales/machines/${listing.id}`, { method: "DELETE", token });
+      setMessage("Machine removed from the public sales catalog.");
+      await loadListings();
+    } catch (requestError) { setError(requestError.message || "Could not remove the machine listing."); }
+    finally { setBusy(false); }
+  }
+
   if (!token) return <section className="page portal-page portal-dashboard portal-tone-company">
     <header className="portal-page-heading"><div><span className="portal-eyebrow">MACHINE SALES</span><h1>Sales <em>workspace.</em></h1><p>Prepare and publish machine listings for customers.</p></div><Link className="portal-secondary-action" to="/company"><ArrowLeft size={16}/> Company sign-in</Link></header>
     <div className="portal-access-gate"><span className="portal-gate-icon"><BadgeCheck size={23}/></span><div><h2>Company sign-in required</h2><p>Sign in through the company workspace before managing machine-sale listings.</p></div><Link className="portal-login-submit portal-gate-link" to="/company"><span>GO TO COMPANY SIGN-IN</span><ArrowLeft size={17}/></Link></div>
@@ -108,7 +119,7 @@ export default function MachineSalesAdminPage() {
         <div className="portal-section-heading"><div><span className="portal-eyebrow">PUBLIC CATALOG</span><h2>Published listings</h2></div><span className="portal-section-count">{listings.length} total</span></div>
         {listings.length ? <div className="portal-sales-listing-grid">{listings.map(listing => <article className="portal-sales-listing" key={listing.id}>
           <div className="portal-sales-listing-art">{listing.image_data ? <img src={listing.image_data} alt="" /> : <span><Tag size={21}/></span>}<small>{listing.model_code}</small></div>
-          <div className="portal-sales-listing-body"><div className="portal-sales-listing-top"><span className={`portal-status-pill ${listing.is_published ? "is-online" : "is-offline"}`}><i/>{listing.is_published ? "Published" : "Draft"}</span><span>{listing.currency}</span></div><h3>{listing.name}</h3><p>{listing.description}</p><strong>{listing.currency} {Number(listing.price).toLocaleString()}</strong></div>
+          <div className="portal-sales-listing-body"><div className="portal-sales-listing-top"><span className={`portal-status-pill ${listing.is_published ? "is-online" : "is-offline"}`}><i/>{listing.is_machine_record ? "Registered machine" : listing.is_published ? "Published" : "Draft"}</span><span>{listing.currency}</span></div><h3>{listing.name}</h3><p>{listing.description}</p><strong>{Number(listing.price) > 0 ? `${listing.currency} ${Number(listing.price).toLocaleString()}` : "Contact for price"}</strong><button className="portal-delete-listing" type="button" onClick={() => deleteListing(listing)} disabled={busy}><Trash2 size={14}/> REMOVE FROM SALES</button></div>
         </article>)}</div> : <div className="portal-empty-state"><span><Tag size={22}/></span><h2>No sale listings yet</h2><p>Your saved machine models will appear here.</p></div>}
       </section>
     </div>

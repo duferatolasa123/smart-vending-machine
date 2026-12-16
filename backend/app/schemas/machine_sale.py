@@ -40,3 +40,4 @@ class MachineSaleListingResponse(TimestampSchema):
     image_data: str | None = None
     specifications: dict[str, str]
     is_published: bool
+    is_machine_record: bool = False

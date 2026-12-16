@@ -76,6 +76,12 @@ class Machine(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
     )
 
+    is_for_sale: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        nullable=False,
+    )
+
     firmware_version: Mapped[str | None] = mapped_column(
         String(50),
         nullable=True,

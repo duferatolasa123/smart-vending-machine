@@ -35,6 +35,7 @@ class MachineResponse(TimestampSchema):
     serial_number: str | None
     status: str
     is_active: bool
+    is_for_sale: bool = True
     firmware_version: str | None
     last_seen_at: datetime | None
 

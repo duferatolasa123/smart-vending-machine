@@ -337,6 +337,8 @@
 .portal-owner-form { display: grid; gap: 8px; }
 .portal-owner-form input { min-height: 42px; padding: 0 11px; border: 1px solid #e7e3eb; border-radius: 9px; color: #29253b; font-size: 11px; outline-color: var(--portal-accent); }
 .portal-owner-action { justify-content: center; width: 100%; }
+.portal-delete-listing { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 36px; margin-top: 13px; border: 1px solid #f0d8d2; border-radius: 9px; background: #fff8f6; color: #a04b38; font-size: 9px; font-weight: 850; letter-spacing: .4px; }
+.portal-delete-listing:hover { background: #fff0ec; border-color: #e8b9ae; }
 .portal-section-navigation { scroll-margin-top: 16px; }
 #owner-machines, #owner-pricing, #owner-inventory, #owner-orders, #admin-assignments, #admin-permissions, #admin-catalog { scroll-margin-top: 22px; }
 
