@@ -256,6 +256,7 @@
 .portal-sales-listing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .portal-sales-listing { min-width: 0; overflow: hidden; border: 1px solid #ebe7ef; border-radius: 15px; background: #fff; box-shadow: 0 8px 24px #30283b05; }
 .portal-sales-listing-art { min-height: 112px; display: flex; align-items: center; justify-content: space-between; padding: 15px; background: radial-gradient(circle at 80% 20%, #ffffffb8, transparent 28%), linear-gradient(135deg, var(--portal-tint), #f8f6fa); color: var(--portal-accent); }
+.portal-sales-listing-art > img { width: 100%; height: 180px; display: block; object-fit: contain; border-radius: 10px; }
 .portal-sales-listing-art > span { width: 43px; height: 43px; display: grid; place-items: center; border: 1px solid #ffffffb3; border-radius: 14px; background: #ffffffb3; }
 .portal-sales-listing-art small { padding: 6px 8px; border: 1px solid #ffffffb3; border-radius: 20px; background: #ffffffa3; color: #6f687a; font-size: 7px; font-weight: 850; letter-spacing: .5px; }
 .portal-sales-listing-body { padding: 14px; }

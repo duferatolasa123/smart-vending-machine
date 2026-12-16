@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiRequest } from "../services/api";
 import { CompanyNavigation } from "../components/PortalNavigation";
+import { machineCatalog } from "../data/machineCatalog";
 
 const TOKEN_KEY = "smartvend-company-token";
 const emptyForm = { model_code: "", name: "", description: "", price: "", currency: "ETB", image_key: "smartvend-compact", image_data: "", specifications: "" };
@@ -118,7 +119,7 @@ export default function MachineSalesAdminPage() {
       <section className="portal-sales-published">
         <div className="portal-section-heading"><div><span className="portal-eyebrow">PUBLIC CATALOG</span><h2>Published listings</h2></div><span className="portal-section-count">{listings.length} total</span></div>
         {listings.length ? <div className="portal-sales-listing-grid">{listings.map(listing => <article className="portal-sales-listing" key={listing.id}>
-          <div className="portal-sales-listing-art">{listing.image_data ? <img src={listing.image_data} alt="" /> : <span><Tag size={21}/></span>}<small>{listing.model_code}</small></div>
+          <div className="portal-sales-listing-art">{(listing.image_data || machineCatalog.find(item => item.id === listing.image_key)?.image) ? <img src={listing.image_data || machineCatalog.find(item => item.id === listing.image_key)?.image} alt={`${listing.name} machine`} /> : <span><Tag size={21}/></span>}<small>{listing.model_code}</small></div>
           <div className="portal-sales-listing-body"><div className="portal-sales-listing-top"><span className={`portal-status-pill ${listing.is_published ? "is-online" : "is-offline"}`}><i/>{listing.is_machine_record ? "Registered machine" : listing.is_published ? "Published" : "Draft"}</span><span>{listing.currency}</span></div><h3>{listing.name}</h3><p>{listing.description}</p><strong>{Number(listing.price) > 0 ? `${listing.currency} ${Number(listing.price).toLocaleString()}` : "Contact for price"}</strong><button className="portal-delete-listing" type="button" onClick={() => deleteListing(listing)} disabled={busy}><Trash2 size={14}/> REMOVE FROM SALES</button></div>
         </article>)}</div> : <div className="portal-empty-state"><span><Tag size={22}/></span><h2>No sale listings yet</h2><p>Your saved machine models will appear here.</p></div>}
       </section>
