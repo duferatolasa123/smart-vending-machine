@@ -50,7 +50,6 @@ def make_context() -> tuple[TestClient, Session, Machine, str, DispenseJob]:
         product=product,
         slot_code="A1",
         slot_number=1,
-        motor_channel=1,
         capacity=10,
     )
     inventory = Inventory(slot=slot, quantity=2, reserved_quantity=1)

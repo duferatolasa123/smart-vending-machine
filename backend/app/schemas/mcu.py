@@ -11,7 +11,6 @@ class McuDispenseCommand(BaseSchema):
     command_id: str
     machine_slot_id: UUID
     slot_code: str
-    motor_channel: int = Field(ge=1, le=6)
     quantity: int = Field(gt=0)
     gantry_profile: str = "XY_GRAB_RELEASE_V1"
     x_position_mm: int = Field(ge=0, le=2000)

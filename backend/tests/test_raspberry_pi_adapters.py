@@ -25,7 +25,6 @@ def test_backend_client_claims_job_with_machine_credentials() -> None:
                 "command_id": "DISP-HTTP-01",
                 "machine_slot_id": str(slot_id),
                 "slot_code": "A1",
-                "motor_channel": 1,
                 "quantity": 1,
                 "x_position_mm": 10,
                 "y_position_mm": 20,

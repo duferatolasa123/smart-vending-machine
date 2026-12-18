@@ -157,8 +157,8 @@ for text in [
 doc.add_heading("3.4 Firmware / MCU group", 2)
 for text in [
     "Implement a deterministic command parser and idempotent command handling over newline-delimited USB serial.",
-    "Home X and Y and verify both limit switches before every dispense sequence or according to the agreed operating policy.",
-    "Move to the backend-provided calibrated coordinates, operate the grabber, and perform safe release at the tray.",
+    "Home X, Y, and Z and verify their limit switches before a dispense sequence, according to the agreed operating policy.",
+    "Move X left/right and Y up/down to the backend-provided slot coordinates; extend the Z-axis grabber to reach, pick, and release the product at the tray.",
     "Read and debounce grip, limit, and delivery sensors; enforce timeouts; stop safely on jam, invalid motion, or sensor failure.",
     "Return STARTED, progress, COMPLETED, or FAILED messages with command ID, sensor confirmation, event ID, error code, and useful error text.",
 ]: bullet(doc, text)
@@ -173,13 +173,13 @@ for text in [
 
 doc.add_heading("4. Interfaces and shared contracts", 1)
 doc.add_heading("4.1 Backend-to-Pi dispense contract", 2)
-doc.add_paragraph("The backend endpoint GET /api/mcu/{machine_id}/dispense/next returns the next authorized job for an online machine. The Pi must send the X-Machine-Token header. The response contains the slot code, motor channel, quantity, gantry profile, X/Y position in millimetres, pickup height, and sensor timeout.")
+doc.add_paragraph("The backend endpoint GET /api/mcu/{machine_id}/dispense/next returns the next authorized job for an online machine. The Pi must send the X-Machine-Token header. The response contains the slot identifier, quantity, gantry profile, calibrated X/Y slot coordinates, the Z-axis pickup/reach distance (currently named pickup_height_mm), and sensor timeout.")
 data_table(doc, ["Field", "Meaning / acceptance rule"], [
     ("job_id / command_id", "Unique job and replay-safe command identity; must be preserved end-to-end."),
-    ("slot_code / motor_channel", "Physical product location and assigned channel; current channel range is 1-6."),
+    ("machine_slot_id / slot_code", "Identifies the product location whose calibrated gantry coordinates are used."),
     ("quantity", "Number of units to dispense; must be positive."),
-    ("x_position_mm / y_position_mm", "Calibrated pickup coordinates for the real machine frame."),
-    ("pickup_height_mm", "Calibrated grabber height for the product slot."),
+    ("x_position_mm / y_position_mm", "Calibrated horizontal X and vertical Y pickup coordinates for the real machine frame."),
+    ("pickup_height_mm", "Current backend field for the calibrated Z-axis grabber reach distance."),
     ("gantry_profile", "Current profile: XY_GRAB_RELEASE_V1."),
     ("sensor_timeout_seconds", "Maximum wait for delivery confirmation; default is 12 seconds, bounded by the API."),
 ], [2300, 7060])
@@ -198,7 +198,7 @@ for text in [
     "Run firmware motion tests with no product, then with a dummy product, then with real products under supervised operation.",
     "Connect the Pi bridge to a development backend and validate job claim, serial execution, result posting, and idempotent retries.",
     "Validate the full payment-to-delivery path in Chapa test mode, including failed payment, payment review, dispense failure, partial failure, and repeated webhook/verification events.",
-    "Perform a final acceptance test for every slot, product type, sensor, motor channel, recovery path, and operator maintenance action.",
+    "Perform a final acceptance test for every slot coordinate, product type, gantry axis, sensor, recovery path, and operator maintenance action.",
 ]: numbered(doc, text)
 
 doc.add_heading("6. Definition of done", 1)
@@ -223,7 +223,7 @@ data_table(doc, ["Risk", "Control"], [
 
 doc.add_heading("8. Shared vocabulary", 1)
 data_table(doc, ["Term", "Meaning"], [
-    ("Slot", "A physical product location associated with a product, motor channel, and calibrated gantry coordinates."),
+    ("Slot", "A physical product location associated with a product and calibrated XYZ gantry coordinates."),
     ("Dispense job", "A backend record created after verified payment and used to coordinate one order item with the machine."),
     ("Pi bridge", "The Raspberry Pi process that claims backend jobs and communicates with the MCU."),
     ("MCU", "The microcontroller responsible for real-time motor and sensor control; it is not internet-facing."),

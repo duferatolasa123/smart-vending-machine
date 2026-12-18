@@ -318,14 +318,6 @@ def fulfill_verified_chapa_payment(
                     "The product assigned to a machine slot has changed."
                 )
 
-            if (
-                machine_slot.motor_channel is None
-                or not 1 <= machine_slot.motor_channel <= 6
-            ):
-                raise PaymentFulfillmentConfigurationError(
-                    "A machine slot has no valid motor channel assignment."
-                )
-
             inventory = db.scalar(
                 select(Inventory).where(
                     Inventory.machine_slot_id == item.machine_slot_id

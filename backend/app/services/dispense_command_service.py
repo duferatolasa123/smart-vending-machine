@@ -207,18 +207,7 @@ def build_dispense_command(
             "Order item product does not match the slot product."
         )
 
-    # 11. Validate the physical motor assignment.
-    if slot.motor_channel is None:
-        raise DispenseAuthorizationError(
-            "Machine slot has no assigned motor channel."
-        )
-
-    if not 1 <= slot.motor_channel <= 6:
-        raise DispenseAuthorizationError(
-            "Machine slot has an invalid motor channel."
-        )
-
-    # 12. Construct a short-lived command.
+    # 11. Construct a short-lived command for the gantry.
     issued_at = datetime.now(timezone.utc)
 
     expires_at = issued_at + timedelta(
@@ -233,7 +222,6 @@ def build_dispense_command(
         order_item_id=order_item.id,
         machine_slot_id=slot.id,
         slot_code=slot.slot_code,
-        motor_channel=slot.motor_channel,
         quantity=order_item.quantity,
         issued_at=issued_at,
         expires_at=expires_at,

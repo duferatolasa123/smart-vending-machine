@@ -180,9 +180,9 @@ the delivery sensor. Only this response is a successful delivery:
 COMPLETED command_id=<id> sensor_confirmed=true sensor_event_id=<id>
 ```
 
-Timeouts, jams, failed homing, failed grip, invalid channels, and missing
-sensor signals must return `FAILED`. Never report `COMPLETED` based only on
-motor movement.
+Timeouts, jams, failed homing, failed grip, invalid coordinates or command
+parameters, and missing sensor signals must return `FAILED`. Never report
+`COMPLETED` based only on motor movement.
 
 Before connecting motors, verify the Arduino board, motor-driver pins, sensor
 type, serial baud rate, motor timing, emergency stop, and electrical power

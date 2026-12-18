@@ -8,7 +8,6 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     ForeignKey,
-    Index,
     Integer,
     String,
     UniqueConstraint,
@@ -40,15 +39,6 @@ class MachineSlot(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             name="uq_machine_slot_number",
         ),
 
-        # Each motor channel can be assigned to one slot
-        # per vending machine.
-        Index(
-            "uq_machine_slots_machine_motor_channel",
-            "machine_id",
-            "motor_channel",
-            unique=True,
-        ),
-
         CheckConstraint(
             "slot_number > 0",
             name="ck_machine_slot_number_positive",
@@ -56,11 +46,6 @@ class MachineSlot(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint(
             "capacity > 0",
             name="ck_machine_slot_capacity_positive",
-        ),
-        CheckConstraint(
-            "motor_channel IS NULL OR "
-            "(motor_channel >= 1 AND motor_channel <= 6)",
-            name="ck_machine_slots_motor_channel",
         ),
         CheckConstraint(
             "x_position_mm >= 0 AND y_position_mm >= 0 AND pickup_height_mm >= 0",
@@ -85,12 +70,7 @@ class MachineSlot(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
     )
 
-    motor_channel: Mapped[int | None] = mapped_column(
-        Integer,
-        nullable=True,
-    )
-
-    # Calibrated machine coordinates, in millimetres, for the XY gantry.
+    # Calibrated machine coordinates, in millimetres, for the XYZ gantry.
     x_position_mm: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     y_position_mm: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     pickup_height_mm: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -126,6 +106,5 @@ class MachineSlot(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         return (
             f"<MachineSlot("
             f"slot_code={self.slot_code!r}, "
-            f"slot_number={self.slot_number}, "
-            f"motor_channel={self.motor_channel})>"
+            f"slot_number={self.slot_number})>"
         )

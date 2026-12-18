@@ -24,7 +24,6 @@ PRODUCTS = (
         "price": Decimal("60.00"),
         "quantity": 12,
         "capacity": 15,
-        "motor_channel": 1,
         "x_position_mm": 100, "y_position_mm": 100, "pickup_height_mm": 120,
     },
     {
@@ -37,7 +36,6 @@ PRODUCTS = (
         "price": Decimal("80.00"),
         "quantity": 8,
         "capacity": 15,
-        "motor_channel": 2,
         "x_position_mm": 220, "y_position_mm": 100, "pickup_height_mm": 120,
     },
     {
@@ -50,7 +48,6 @@ PRODUCTS = (
         "price": Decimal("80.00"),
         "quantity": 10,
         "capacity": 15,
-        "motor_channel": 3,
         "x_position_mm": 340, "y_position_mm": 100, "pickup_height_mm": 120,
     },
     {
@@ -63,7 +60,6 @@ PRODUCTS = (
         "price": Decimal("40.00"),
         "quantity": 10,
         "capacity": 15,
-        "motor_channel": 4,
         "x_position_mm": 100, "y_position_mm": 250, "pickup_height_mm": 120,
     },
     {
@@ -76,7 +72,6 @@ PRODUCTS = (
         "price": Decimal("60.00"),
         "quantity": 9,
         "capacity": 15,
-        "motor_channel": 5,
         "x_position_mm": 220, "y_position_mm": 250, "pickup_height_mm": 120,
     },
     {
@@ -89,7 +84,6 @@ PRODUCTS = (
         "price": Decimal("20.00"),
         "quantity": 8,
         "capacity": 15,
-        "motor_channel": 6,
         "x_position_mm": 340, "y_position_mm": 250, "pickup_height_mm": 120,
     },
 )
@@ -170,7 +164,6 @@ def seed_demo_data() -> None:
                     slot_code=item["slot_code"],
                     slot_number=item["slot_number"],
                     product_id=product.id,
-                    motor_channel=item["motor_channel"],
                     x_position_mm=item["x_position_mm"],
                     y_position_mm=item["y_position_mm"],
                     pickup_height_mm=item["pickup_height_mm"],
@@ -181,7 +174,6 @@ def seed_demo_data() -> None:
                 db.flush()
             else:
                 slot.product_id = product.id
-                slot.motor_channel = item["motor_channel"]
                 slot.x_position_mm = item["x_position_mm"]
                 slot.y_position_mm = item["y_position_mm"]
                 slot.pickup_height_mm = item["pickup_height_mm"]

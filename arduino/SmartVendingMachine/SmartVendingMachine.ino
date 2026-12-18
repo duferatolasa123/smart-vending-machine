@@ -2,6 +2,9 @@
 #include <Servo.h>
 
 // Smart Vending Machine - Arduino Uno firmware contract.
+// Gantry mapping: X moves left/right, Y moves up/down, and Z extends/retracts
+// the gripper to reach a product. The gripper servo closes around the product;
+// product locations are selected by XYZ coordinates, not per-slot motors.
 //
 // The Raspberry Pi sends newline-delimited commands such as:
 //   DISPENSE_V2 command_id=... x_mm=... y_mm=... pickup_z_mm=...

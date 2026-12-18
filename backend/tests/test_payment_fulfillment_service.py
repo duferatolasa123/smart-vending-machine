@@ -67,7 +67,6 @@ def machine_slot() -> SimpleNamespace:
         machine_id="machine-test-id",
         product_id="product-test-id",
         is_active=True,
-        motor_channel=1,
     )
 
 @pytest.fixture
@@ -309,42 +308,6 @@ def test_insufficient_reserved_inventory_requires_manual_review(
     verification: ChapaVerificationResult,
 ) -> None:
     inventory.reserved_quantity = 0
-
-    configure_database(
-        mock_database,
-        payment,
-        order,
-        [order_item],
-        [machine_slot],
-        [inventory],
-    )
-
-    result = service.fulfill_verified_chapa_payment(
-        mock_database,
-        verification,
-    )
-
-    assert result.payment_status == "SUCCESS"
-    assert result.order_status == "PAYMENT_REVIEW"
-    assert result.dispense_jobs_created == 0
-    assert result.requires_manual_review is True
-    assert payment.status == "SUCCESS"
-    assert order.status == "PAYMENT_REVIEW"
-
-    mock_database.add.assert_not_called()
-    mock_database.commit.assert_called_once()
-    mock_database.rollback.assert_called_once()
-
-def test_invalid_motor_channel_requires_manual_review(
-    mock_database: MagicMock,
-    payment: SimpleNamespace,
-    order: SimpleNamespace,
-    order_item: SimpleNamespace,
-    machine_slot: SimpleNamespace,
-    inventory: SimpleNamespace,
-    verification: ChapaVerificationResult,
-) -> None:
-    machine_slot.motor_channel = 7
 
     configure_database(
         mock_database,

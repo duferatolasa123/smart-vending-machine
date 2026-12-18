@@ -18,8 +18,8 @@ class DispenseCommand(BaseModel):
     Authorized command sent from the backend
     through the Raspberry Pi to the motor controller.
 
-    The motor channel must come from the machine-slot
-    configuration, never from customer input.
+    The gantry coordinates and quantity come from the machine-slot
+    and order configuration, never from customer-supplied commands.
     """
 
     model_config = ConfigDict(
@@ -45,11 +45,6 @@ class DispenseCommand(BaseModel):
     slot_code: str = Field(
         min_length=1,
         max_length=50,
-    )
-
-    motor_channel: int = Field(
-        ge=1,
-        le=6,
     )
 
     quantity: int = Field(

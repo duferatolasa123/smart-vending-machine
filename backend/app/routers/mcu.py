@@ -144,10 +144,10 @@ def claim_next_dispense_job(
         return None
     slot = db.get(MachineSlot, job.machine_slot_id)
     item = db.get(OrderItem, job.order_item_id)
-    if slot is None or item is None or slot.motor_channel is None:
+    if slot is None or item is None:
         job.status = "FAILED"
         job.error_code = "MACHINE_CONFIGURATION"
-        job.error_message = "Dispense slot has no valid motor channel."
+        job.error_message = "Dispense job has invalid machine-slot configuration."
         job.completed_at = _utc_now()
         db.commit()
         raise HTTPException(status_code=409, detail=job.error_message)
@@ -173,7 +173,6 @@ def claim_next_dispense_job(
         command_id=job.command_id,
         machine_slot_id=slot.id,
         slot_code=slot.slot_code,
-        motor_channel=slot.motor_channel,
         quantity=item.quantity,
         gantry_profile="XY_GRAB_RELEASE_V1",
         x_position_mm=slot.x_position_mm,

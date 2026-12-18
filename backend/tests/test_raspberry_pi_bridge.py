@@ -15,7 +15,6 @@ def make_command() -> McuDispenseCommand:
         command_id="DISP-BRIDGE-01",
         machine_slot_id=uuid4(),
         slot_code="A1",
-        motor_channel=1,
         quantity=1,
         x_position_mm=120,
         y_position_mm=240,
