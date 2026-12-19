@@ -45,6 +45,32 @@ MACHINE_ADMIN_PERMISSIONS = [
 ]
 
 
+def _ensure_machine_owner_role(db: Session, owner: Admin) -> None:
+    """Ensure the account can pass the owner-workspace role check."""
+
+    if any(role.code.strip().upper() == "MACHINE_OWNER" for role in owner.roles):
+        return
+
+    owner_role = db.scalar(select(Role).where(Role.code == "MACHINE_OWNER"))
+    if owner_role is None:
+        owner_role = Role(
+            code="MACHINE_OWNER",
+            name="Machine Owner",
+            description="Controls machines assigned through ownership.",
+            is_system=True,
+        )
+        db.add(owner_role)
+        db.flush()
+
+    owner.roles.append(owner_role)
+    db.flush()
+    if not any(role.code.strip().upper() == "MACHINE_OWNER" for role in owner.roles):
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Could not confirm the MACHINE_OWNER role for this account.",
+        )
+
+
 @router.get("/available-machines", response_model=list[CompanyAvailableMachineResponse])
 def list_available_machines(
     db: Session = Depends(get_db),
@@ -204,9 +230,42 @@ def assign_machine_owner(
         MachineOwnership.machine_id == machine.id,
         MachineOwnership.status.in_(("PENDING", "ACTIVE", "TRANSFER_PENDING")),
     ))
-    if existing is not None:
-        raise HTTPException(status_code=409, detail="This machine already has an owner.")
     email = owner_data.owner_email.strip().lower()
+
+    # Allow the company workspace to repair/confirm role access for the same
+    # active owner without unassigning and recreating machine ownership.
+    if existing is not None:
+        if existing.status != "ACTIVE":
+            raise HTTPException(status_code=409, detail="This machine already has an owner.")
+        existing_owner = db.get(Admin, existing.owner_admin_id)
+        if existing_owner is None:
+            raise HTTPException(status_code=409, detail="The assigned owner account was not found.")
+        if existing_owner.email.strip().lower() != email:
+            raise HTTPException(status_code=409, detail="This machine already has a different owner.")
+        if not existing_owner.is_active:
+            raise HTTPException(status_code=409, detail="The owner account is inactive.")
+
+        try:
+            _ensure_machine_owner_role(db, existing_owner)
+            db.commit()
+            db.refresh(existing)
+        except IntegrityError as exc:
+            db.rollback()
+            raise HTTPException(status_code=409, detail="Owner workspace access could not be confirmed.") from exc
+
+        return CompanyMachineOwnerResponse(
+            machine_id=machine.id,
+            machine_code=machine.machine_code,
+            machine_name=machine.name,
+            owner_admin_id=existing_owner.id,
+            owner_name=existing_owner.full_name,
+            owner_email=existing_owner.email,
+            ownership_status=existing.status,
+            activation_token=None,
+            created_at=machine.created_at,
+            updated_at=machine.updated_at,
+        )
+
     owner = db.scalar(select(Admin).where(Admin.email == email))
     activation_token = None
     if owner is None:
@@ -223,18 +282,7 @@ def assign_machine_owner(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
     if not owner.is_active:
         raise HTTPException(status_code=409, detail="The owner account is inactive.")
-    owner_role = db.scalar(select(Role).where(Role.code == "MACHINE_OWNER"))
-    if owner_role is None:
-        owner_role = Role(
-            code="MACHINE_OWNER",
-            name="Machine Owner",
-            description="Controls machines assigned through ownership.",
-            is_system=True,
-        )
-        db.add(owner_role)
-        db.flush()
-    if owner_role not in owner.roles:
-        owner.roles.append(owner_role)
+    _ensure_machine_owner_role(db, owner)
     ownership = MachineOwnership(
         machine_id=machine.id,
         owner_admin_id=owner.id,

@@ -68,10 +68,25 @@ export default function MachineSalesAdminPage() {
     setBusy(true); setError(""); setMessage("");
     try {
       const result = await apiRequest(`/api/company/machines/${machine.machine_id}/owner`, { method: "POST", token, body: JSON.stringify({ owner_name: ownerForm.owner_name, owner_email: ownerForm.owner_email }) });
-      setMessage(result.activation_token ? `Owner assigned. Share this activation token securely: ${result.activation_token}` : "Owner assigned successfully.");
+      setMessage(result.activation_token ? `Owner assigned and MACHINE_OWNER access confirmed. Share this activation token securely: ${result.activation_token}` : "Owner assigned and MACHINE_OWNER access confirmed.");
       setOwnerForm({ machine_id: "", owner_name: "", owner_email: "" });
       await loadListings();
     } catch (requestError) { setError(requestError.message || "Could not assign owner."); }
+    finally { setBusy(false); }
+  }
+
+  async function verifyOwnerAccess(machine) {
+    if (!machine.owner_email || machine.ownership_status !== "ACTIVE") return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const result = await apiRequest(`/api/company/machines/${machine.machine_id}/owner`, {
+        method: "POST",
+        token,
+        body: JSON.stringify({ owner_name: machine.owner_name, owner_email: machine.owner_email }),
+      });
+      setMessage(`MACHINE_OWNER access confirmed for ${result.owner_email}. Ask them to reload /owner; if needed, sign out and sign back in.`);
+      await loadListings();
+    } catch (requestError) { setError(requestError.message || "Could not verify owner workspace access."); }
     finally { setBusy(false); }
   }
 
@@ -139,7 +154,7 @@ export default function MachineSalesAdminPage() {
       </form>
       {ownership.length ? <div className="portal-ownership-grid">{ownership.map(machine => <article className="portal-ownership-card" key={machine.machine_id}>
         <div className="portal-machine-card-top"><div><span className="portal-machine-code">{machine.machine_code}</span><h3>{machine.machine_name}</h3></div><span className={`portal-status-pill ${machine.ownership_status === "AVAILABLE" ? "is-online" : "is-offline"}`}><i/>{machine.ownership_status}</span></div>
-        {machine.owner_email ? <><p className="portal-owner-detail"><b>{machine.owner_name}</b><span>{machine.owner_email}</span></p><button className="portal-secondary-action portal-owner-action" type="button" onClick={() => unassignOwner(machine)} disabled={busy}><UserX size={15}/> UNASSIGN OWNER</button></> : <p className="portal-panel-empty">Available for owner assignment.</p>}
+        {machine.owner_email ? <><p className="portal-owner-detail"><b>{machine.owner_name}</b><span>{machine.owner_email}</span></p>{machine.ownership_status === "ACTIVE" && <button className="portal-secondary-action portal-owner-action" type="button" onClick={() => verifyOwnerAccess(machine)} disabled={busy}><BadgeCheck size={15}/> VERIFY / REPAIR OWNER ACCESS</button>}<button className="portal-secondary-action portal-owner-action" type="button" onClick={() => unassignOwner(machine)} disabled={busy}><UserX size={15}/> UNASSIGN OWNER</button></> : <p className="portal-panel-empty">Available for owner assignment.</p>}
       </article>)}</div> : <div className="portal-empty-state"><span><UserRound size={22}/></span><h2>No registered machines available</h2><p>Register an individual physical machine before assigning it to an owner. Sale catalog model listings alone cannot be assigned.</p></div>}
     </section>
   </section>;
