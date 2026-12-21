@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, LockKeyhole, Minus, Phone, Plus } from "lucide-react";
+import { ArrowRight, LockKeyhole, Minus, Plus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { apiRequest, API_BASE_URL } from "../services/api";
@@ -26,7 +26,6 @@ export default function CheckoutPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [activeOrder, setActiveOrder] = useState(readActiveOrder);
-  const [customerPhone, setCustomerPhone] = useState("");
   const activeOrderId = activeOrder?.orderId || "";
   const displayedTotal = activeOrder ? Number(activeOrder.total) : total;
   const displayedCount = activeOrder?.itemCount ?? items.reduce((sum, item) => sum + item.quantity, 0);
@@ -64,15 +63,10 @@ export default function CheckoutPage() {
         );
       }
       if (!orderState?.orderId) {
-        const phone = customerPhone.trim();
-        if (phone.length < 7 || phone.length > 30) {
-          throw new Error("Enter a valid phone number (7–30 characters) before continuing.");
-        }
         const order = await apiRequest("/api/orders/", {
           method: "POST",
           body: JSON.stringify({
             machine_id: machine.id,
-            customer_phone: phone,
             items: items.map(item => ({
               product_id: item.product_id,
               machine_slot_id: item.machine_slot_id,
@@ -139,31 +133,6 @@ export default function CheckoutPage() {
           {activeOrderId && !items.length && <div className="order-reserved-note">Order saved</div>}
         </section>
         <aside className="cart-summary checkout-summary">
-          {!activeOrderId && <section className="checkout-contact-card" aria-labelledby="checkout-contact-title">
-            <div className="checkout-contact-heading">
-              <span className="checkout-contact-icon"><Phone size={18} aria-hidden="true" /></span>
-              <div>
-                <h2 id="checkout-contact-title">Contact for this order</h2>
-                <p>Your number will be saved with the order in case support needs to follow up.</p>
-              </div>
-            </div>
-            <label className="checkout-phone-label" htmlFor="checkout-phone">Phone number</label>
-            <div className="checkout-phone-input">
-              <Phone size={17} aria-hidden="true" />
-              <input
-                id="checkout-phone"
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                value={customerPhone}
-                onChange={event => setCustomerPhone(event.target.value)}
-                placeholder="09xxxxxxxx"
-                minLength="7"
-                maxLength="30"
-                required
-              />
-            </div>
-          </section>}
           <div className="summary-row"><span>{displayedCount} items</span><strong>ETB {displayedTotal.toFixed(0)}</strong></div>
           {error && <p className="payment-error" role="alert">{error}</p>}
           <button className="primary-touch-button" onClick={beginPayment} disabled={busy || (!items.length && !activeOrderId) || (!machine && !activeOrderId)}>

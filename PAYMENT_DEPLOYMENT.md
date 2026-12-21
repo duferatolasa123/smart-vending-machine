@@ -1,6 +1,6 @@
 # Chapa payment deployment
 
-The application now creates orders from database prices, captures purchaser identity, initializes a hosted Chapa checkout, verifies the transaction from the server, creates dispense jobs only after verification, and activates machine ownership after a successful machine purchase. The customer return URL and webhook are notifications; neither is accepted as proof of payment.
+The application creates orders from database prices, initializes a hosted Chapa checkout, verifies transactions from the server, creates dispense jobs only after verification, and activates machine ownership after a successful machine purchase. The customer return URL and webhook are notifications; neither is accepted as proof of payment.
 
 ## Configure production
 
@@ -37,6 +37,8 @@ Use a test merchant key and `CHAPA_MODE=test` in development. Live mode is accep
 4. After return, the storefront calls `/api/payments/chapa/verify` with the local order UUID. The backend calls Chapa's verify endpoint, checks reference, status, amount, currency, and mode, then fulfills idempotently.
 5. The signed webhook at `/api/payments/chapa/webhook` independently verifies successful events through the same server-side path. Repeated events do not create duplicate dispense jobs.
 6. For a paid order with purchaser identity, the backend creates or reuses a `MACHINE_OWNER` account, creates an active machine ownership record, and changes the machine lifecycle to `ACTIVE_OWNER_CONTROL`. New accounts receive a one-time setup token through the initial verification response and activate through `/api/admin/auth/activate-owner`; the token expires after 24 hours and is stored hashed. Replayed verification reuses the existing ownership record.
+
+The vending kiosk does not require a customer to type contact details. After successful server-side verification, the backend saves Chapa payer name, email, and mobile/phone to the order only when those fields are returned and the order does not already have them. Name/email may be present in the verify response; mobile is best-effort from the signed `charge.success` webhook. Configure that webhook in Chapa as described above. These fields are optional and vary by payment method, so support must always be able to search by order number and payment reference. The app does not collect or store the payer's full bank/wallet account number. Owner activity shows the products/quantities, order state, dispense/sensor result, payment reference, and returned payer contact when available.
 
 Chapa instructs merchants to verify transactions server-side after redirect and to re-query transaction details after webhook notifications. See [Accept Payment](https://developer.chapa.co/integrations/accept-payments), [Verify Payments](https://developer.chapa.co/integrations/verify-payments), and [Webhooks](https://developer.chapa.co/integrations/webhooks).
 

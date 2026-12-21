@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Activity, ArrowDownToLine, Box, Clock3, LogOut, Package, Plus, RefreshCw, Save, Trash2, Upload } from "lucide-react";
+import { Activity, ArrowDownToLine, Box, Clock3, LogOut, Package, Pause, Play, Plus, RefreshCw, Save, ShieldAlert, Trash2, Upload } from "lucide-react";
 import { apiRequest } from "../services/api";
 import PortalSignIn from "../components/PortalSignIn";
 import { OWNER_NAV_ITEMS, SectionNavigation } from "../components/PortalNavigation";
@@ -20,6 +20,8 @@ export default function OwnerDashboardPage() {
   const [slots, setSlots] = useState([]);
   const [inventory, setInventory] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [timeline, setTimeline] = useState([]);
+  const [controlBusy, setControlBusy] = useState(false);
   const [adjustment, setAdjustment] = useState({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -70,17 +72,42 @@ export default function OwnerDashboardPage() {
       apiRequest(`/api/owner/machines/${selectedMachine.id}/slots`, { token }),
       apiRequest(`/api/owner/machines/${selectedMachine.id}/inventory`, { token }),
       apiRequest(`/api/owner/machines/${selectedMachine.id}/orders`, { token }),
+      apiRequest(`/api/owner/machines/${selectedMachine.id}/timeline`, { token }),
       apiRequest("/api/categories/"),
-    ]).then(([nextCatalog, nextSlots, nextInventory, nextOrders, nextCategories]) => {
+    ]).then(([nextCatalog, nextSlots, nextInventory, nextOrders, nextTimeline, nextCategories]) => {
       setCatalog(nextCatalog);
       setCatalogDrafts(Object.fromEntries(nextCatalog.map(item => [item.product_id, { name: item.name, sku: item.sku, description: item.description || "", price: item.price, category_id: item.category_id, image_data: item.image_data || "", is_active: item.is_active }])));
       setCatalogPrices(Object.fromEntries(nextCatalog.map(item => [item.product_id, item.price])));
       setSlots(nextSlots);
       setInventory(nextInventory);
       setOrders(nextOrders);
+      setTimeline(nextTimeline);
       setCategories(nextCategories);
     }).catch(requestError => setError(requestError.message || "Could not load machine data."));
   }, [selectedMachine, token]);
+
+  async function setOperationalStatus(operational_status) {
+    if (!selectedMachine || controlBusy) return;
+    const label = operational_status === "OUT_OF_SERVICE" ? "mark this machine out of service" : operational_status === "PAUSED" ? "pause sales" : "resume sales";
+    if (!window.confirm(`Are you sure you want to ${label}?`)) return;
+    setControlBusy(true);
+    setError("");
+    try {
+      const updated = await apiRequest(`/api/owner/machines/${selectedMachine.id}/operational-status`, {
+        method: "PATCH",
+        token,
+        body: JSON.stringify({ operational_status }),
+      });
+      setSelectedMachine(updated);
+      setMachines(current => current.map(machine => machine.id === updated.id ? updated : machine));
+      const nextTimeline = await apiRequest(`/api/owner/machines/${updated.id}/timeline`, { token });
+      setTimeline(nextTimeline);
+    } catch (requestError) {
+      setError(requestError.message || "Could not update machine status.");
+    } finally {
+      setControlBusy(false);
+    }
+  }
 
   async function adjustInventory(record) {
     const quantityChanged = Number(adjustment[record.id] || 0);
@@ -151,6 +178,7 @@ export default function OwnerDashboardPage() {
     setSlots([]);
     setInventory([]);
     setOrders([]);
+    setTimeline([]);
   }
 
   if (!token) return <PortalSignIn
@@ -185,7 +213,13 @@ export default function OwnerDashboardPage() {
       </button>)}
     </div> : !busy && <div className="portal-empty-state"><span><Package size={22}/></span><h2>No assigned machines</h2><p>Your account does not have an active machine ownership record yet.</p></div>}
     {selectedMachine && <section className="portal-workspace-panel">
-      <header className="portal-workspace-heading"><div><span className="portal-eyebrow">MACHINE WORKSPACE</span><h2>{selectedMachine.name}</h2><p>{selectedMachine.location_description || "No location recorded."}</p></div><button className="portal-icon-action" onClick={() => loadMachines()} aria-label="Refresh assigned machines" disabled={busy}><RefreshCw size={17}/></button></header>
+      <header className="portal-workspace-heading"><div><span className="portal-eyebrow">MACHINE WORKSPACE</span><h2>{selectedMachine.name}</h2><p>{selectedMachine.location_description || "No location recorded."}</p><span className={`portal-status-pill ${selectedMachine.operational_status === "ACTIVE" ? "is-online" : "is-offline"}`}>{String(selectedMachine.operational_status || "ACTIVE").replaceAll("_", " ")}</span></div><button className="portal-icon-action" onClick={() => loadMachines()} aria-label="Refresh assigned machines" disabled={busy}><RefreshCw size={17}/></button></header>
+      <section className="portal-data-panel owner-control-panel"><header><div><h3>Machine controls</h3><p>Pause new sales or mark this machine out of service.</p></div><ShieldAlert size={17}/></header><div className="owner-control-actions">
+        {selectedMachine.operational_status !== "ACTIVE" && <button type="button" className="portal-small-button" onClick={() => setOperationalStatus("ACTIVE")} disabled={controlBusy}><Play size={14}/> Resume sales</button>}
+        {selectedMachine.operational_status !== "PAUSED" && <button type="button" className="portal-small-button" onClick={() => setOperationalStatus("PAUSED")} disabled={controlBusy}><Pause size={14}/> Pause sales</button>}
+        {selectedMachine.operational_status !== "OUT_OF_SERVICE" && <button type="button" className="portal-small-button portal-danger-button" onClick={() => setOperationalStatus("OUT_OF_SERVICE")} disabled={controlBusy}><ShieldAlert size={14}/> Out of service</button>}
+      </div></section>
+      <section className="portal-data-panel owner-timeline-panel"><header><div><h3>Machine activity</h3><p>Orders, dispense results, machine events, and owner controls by time.</p></div><button type="button" className="portal-icon-action" aria-label="Refresh machine activity" onClick={() => apiRequest(`/api/owner/machines/${selectedMachine.id}/timeline`, { token }).then(setTimeline).catch(requestError => setError(requestError.message || "Could not refresh machine activity."))}><RefreshCw size={15}/></button></header>{timeline.length ? <ol className="owner-timeline">{timeline.map(entry => <li key={entry.id} className={`owner-timeline-entry severity-${String(entry.severity).toLowerCase()}`}><span className="owner-timeline-dot"/><div><strong>{entry.title.replaceAll("_", " ")}</strong><small>{entry.detail}</small><time dateTime={entry.occurred_at}>{new Date(entry.occurred_at).toLocaleString()}</time></div></li>)}</ol> : <p className="portal-panel-empty">No machine activity recorded yet.</p>}</section>
       <div className="portal-quick-metrics">
         <article><span><Package size={16}/></span><div><small>CATALOG ITEMS</small><b>{catalog.length}</b></div></article>
         <article><span><Box size={16}/></span><div><small>INVENTORY SLOTS</small><b>{inventory.length}</b></div></article>

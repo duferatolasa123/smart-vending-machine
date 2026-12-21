@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+from dataclasses import replace
 from typing import Any
 from uuid import UUID
 
@@ -27,6 +28,7 @@ from app.services.chapa_payment_service import (
     initialize_chapa_payment,
 )
 from app.services.chapa_verification_service import (
+    ChapaVerificationResult,
     ChapaVerificationConfigurationError,
     ChapaVerificationError,
     ChapaVerificationFailedError,
@@ -51,6 +53,76 @@ from app.services.owner_activation_email_service import (
 router = APIRouter(prefix="/api/payments", tags=["Payments"])
 
 
+def _clean_provider_contact(value: Any, *, max_length: int) -> str | None:
+    if not isinstance(value, str):
+        return None
+    normalized = " ".join(value.split())
+    return normalized[:max_length] or None
+
+
+def _verified_payer_contact(
+    verification: ChapaVerificationResult,
+    webhook_event: dict[str, Any] | None,
+) -> ChapaVerificationResult:
+    """Use signed webhook contact fields only as fallback to verify API data."""
+
+    if not webhook_event:
+        return verification
+
+    first_name = _clean_provider_contact(
+        webhook_event.get("first_name"), max_length=75
+    )
+    last_name = _clean_provider_contact(
+        webhook_event.get("last_name"), max_length=75
+    )
+    event_name = " ".join(
+        part for part in (first_name, last_name) if part
+    ) or None
+
+    return replace(
+        verification,
+        payer_name=verification.payer_name or event_name,
+        payer_email=verification.payer_email or _clean_provider_contact(
+            webhook_event.get("email"), max_length=255
+        ),
+        payer_phone=verification.payer_phone or _clean_provider_contact(
+            webhook_event.get("mobile") or webhook_event.get("phone_number"),
+            max_length=30,
+        ),
+    )
+
+
+def _save_verified_payer_contact(
+    db: Session,
+    merchant_order_id: str,
+    verification: ChapaVerificationResult,
+) -> None:
+    """Fill missing order contact fields from a server-verified payment."""
+
+    payment = db.scalar(
+        select(Payment).where(Payment.merchant_order_id == merchant_order_id)
+    )
+    if payment is None:
+        return
+    order = db.get(Order, payment.order_id)
+    if order is None:
+        return
+
+    changed = False
+    if not order.customer_name and verification.payer_name:
+        order.customer_name = verification.payer_name[:150]
+        changed = True
+    if not order.customer_email and verification.payer_email:
+        order.customer_email = verification.payer_email[:255]
+        changed = True
+    if not order.customer_phone and verification.payer_phone:
+        order.customer_phone = verification.payer_phone[:30]
+        changed = True
+
+    if changed:
+        db.commit()
+
+
 def _payment_for_order(db: Session, order_id: UUID) -> Payment:
     payment = db.scalar(
         select(Payment)
@@ -69,6 +141,8 @@ def _payment_for_order(db: Session, order_id: UUID) -> Payment:
 def _reconcile_payment(
     db: Session,
     merchant_order_id: str,
+    *,
+    webhook_event: dict[str, Any] | None = None,
 ) -> PaymentStatusResponse:
     try:
         verification = verify_chapa_payment(db, merchant_order_id)
@@ -96,6 +170,9 @@ def _reconcile_payment(
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except ChapaVerificationError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    verification = _verified_payer_contact(verification, webhook_event)
+    _save_verified_payer_contact(db, merchant_order_id, verification)
 
     try:
         result = fulfill_verified_chapa_payment(db, verification)
@@ -258,7 +335,11 @@ async def chapa_webhook(
     if not isinstance(merchant_reference, str) or not merchant_reference:
         raise HTTPException(status_code=400, detail="Missing transaction reference.")
 
-    result = _reconcile_payment(db, merchant_reference)
+    result = _reconcile_payment(
+        db,
+        merchant_reference,
+        webhook_event=event,
+    )
     return {
         "received": True,
         "processed": True,

@@ -41,6 +41,16 @@ class ChapaVerificationResult:
     currency: str
     provider_status: str
     mode: str
+    payer_name: str | None = None
+    payer_email: str | None = None
+    payer_phone: str | None = None
+
+
+def _optional_provider_text(value: Any, *, max_length: int) -> str | None:
+    if not isinstance(value, str):
+        return None
+    normalized = " ".join(value.split())
+    return normalized[:max_length] or None
 
 def _validate_configuration() -> tuple[str, str]:
     """
@@ -363,6 +373,16 @@ def verify_chapa_payment(
             "The verified transaction mode does not match the payment attempt."
         )
 
+    first_name = _optional_provider_text(data.get("first_name"), max_length=75)
+    last_name = _optional_provider_text(data.get("last_name"), max_length=75)
+    payer_name = " ".join(part for part in (first_name, last_name) if part) or None
+    payer_name = payer_name or _optional_provider_text(data.get("name"), max_length=150)
+    payer_email = _optional_provider_text(data.get("email"), max_length=255)
+    payer_phone = _optional_provider_text(
+        data.get("mobile") or data.get("phone_number") or data.get("phone"),
+        max_length=30,
+    )
+
     return ChapaVerificationResult(
         merchant_order_id=payment.merchant_order_id,
         transaction_id=transaction_id.strip(),
@@ -370,4 +390,7 @@ def verify_chapa_payment(
         currency=returned_currency,
         provider_status=transaction_status,
         mode=returned_mode,
+        payer_name=payer_name,
+        payer_email=payer_email,
+        payer_phone=payer_phone,
     )

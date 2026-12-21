@@ -16,10 +16,25 @@ class OwnerMachineStatusResponse(TimestampSchema):
     location_description: str | None
     serial_number: str | None
     status: str
+    operational_status: str = "ACTIVE"
     lifecycle_status: str
     is_active: bool
     firmware_version: str | None
     last_seen_at: datetime | None
+
+
+class OwnerMachineOperationalStatusUpdate(BaseSchema):
+    operational_status: str = Field(pattern="^(ACTIVE|PAUSED|OUT_OF_SERVICE)$")
+
+
+class OwnerMachineTimelineEntry(BaseSchema):
+    id: str
+    kind: str
+    event_type: str
+    severity: str
+    title: str
+    detail: str | None = None
+    occurred_at: datetime
 
 
 class OwnerCatalogProductResponse(TimestampSchema):

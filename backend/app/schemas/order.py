@@ -16,7 +16,7 @@ class OrderCreate(BaseSchema):
     machine_id: UUID
     customer_name: str | None = Field(default=None, min_length=2, max_length=150)
     customer_email: EmailStr | None = None
-    customer_phone: str = Field(min_length=7, max_length=30)
+    customer_phone: str | None = Field(default=None, min_length=7, max_length=30)
     items: list[OrderItemCreate] = Field(min_length=1)
 
 class OrderItemResponse(TimestampSchema):

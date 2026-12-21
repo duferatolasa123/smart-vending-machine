@@ -15,9 +15,13 @@ from app.models.inventory_movements import InventoryMovement
 from app.models.machine_admin_assignments import MachineAdminAssignment
 from app.models.machine_products import MachineProduct
 from app.models.machine_slots import MachineSlot
+from app.models.machine_events import MachineEvent
+from app.models.dispense_jobs import DispenseJob
 from app.models.machines import Machine
 from app.models.machine_ownerships import MachineOwnership
+from app.models.order_items import OrderItem
 from app.models.orders import Order
+from app.models.payments import Payment
 from app.models.products import Product
 from app.schemas.machine_slot import MachineSlotResponse
 from app.schemas.inventory import InventoryAdjustment, InventoryResponse
@@ -27,6 +31,8 @@ from app.schemas.owner import (
     OwnerCatalogProductCreate,
     OwnerCatalogProductUpdate,
     OwnerMachineStatusResponse,
+    OwnerMachineOperationalStatusUpdate,
+    OwnerMachineTimelineEntry,
     OwnerSalesSummaryResponse,
     MachineAdminAssignmentResponse,
     MachineAdminInviteRequest,
@@ -119,6 +125,173 @@ def get_owned_machine_status(
 ) -> OwnerMachineStatusResponse:
     """Return status only for an owned or explicitly assigned machine."""
 
+    return OwnerMachineStatusResponse.model_validate(machine)
+
+
+@router.get(
+    "/machines/{machine_id}/timeline",
+    response_model=list[OwnerMachineTimelineEntry],
+)
+def get_owned_machine_timeline(
+    machine: Machine = Depends(require_machine_viewer("orders:read")),
+    db: Session = Depends(get_db),
+    limit: int = Query(default=100, ge=1, le=500),
+) -> list[OwnerMachineTimelineEntry]:
+    """Return a time-ordered activity history for an accessible machine."""
+
+    events = db.scalars(
+        select(MachineEvent)
+        .where(MachineEvent.machine_id == machine.id)
+        .order_by(MachineEvent.occurred_at.desc())
+        .limit(limit)
+    ).all()
+    jobs = db.scalars(
+        select(DispenseJob)
+        .where(DispenseJob.machine_id == machine.id)
+        .order_by(DispenseJob.created_at.desc())
+        .limit(limit)
+    ).all()
+    orders = db.scalars(
+        select(Order)
+        .where(Order.machine_id == machine.id)
+        .order_by(Order.created_at.desc())
+        .limit(limit)
+    ).all()
+
+    order_ids = {order.id for order in orders}
+    order_ids.update(job.order_id for job in jobs)
+    orders_by_id = {order.id: order for order in orders}
+    products_by_item: dict[UUID, str] = {}
+    products_by_order: dict[UUID, list[str]] = {}
+    payments_by_order: dict[UUID, Payment] = {}
+    if order_ids:
+        missing_order_ids = order_ids.difference(orders_by_id)
+        if missing_order_ids:
+            older_orders = db.scalars(
+                select(Order).where(Order.id.in_(missing_order_ids))
+            ).all()
+            orders_by_id.update({order.id: order for order in older_orders})
+
+        order_item_rows = db.execute(
+            select(
+                OrderItem.id,
+                OrderItem.order_id,
+                OrderItem.quantity,
+                Product.name,
+            )
+            .join(Product, Product.id == OrderItem.product_id)
+            .where(OrderItem.order_id.in_(order_ids))
+            .order_by(OrderItem.created_at)
+        ).all()
+        for item_id, order_id, quantity, product_name in order_item_rows:
+            item_summary = f"{product_name} × {quantity}"
+            products_by_item[item_id] = item_summary
+            products_by_order.setdefault(order_id, []).append(item_summary)
+
+        payments = db.scalars(
+            select(Payment)
+            .where(Payment.order_id.in_(order_ids))
+            .order_by(Payment.created_at.desc())
+        ).all()
+        for payment in payments:
+            payments_by_order.setdefault(payment.order_id, payment)
+
+    entries = [
+        OwnerMachineTimelineEntry(
+            id=f"event:{event.id}", kind="event", event_type=event.event_type,
+            severity=event.severity, title=event.event_code or event.event_type,
+            detail=event.message, occurred_at=event.occurred_at,
+        )
+        for event in events
+    ]
+    for job in jobs:
+        order = orders_by_id.get(job.order_id)
+        item_summary = products_by_item.get(job.order_item_id, "Product details unavailable")
+        detail_parts = [item_summary]
+        if order is not None:
+            detail_parts.insert(0, order.order_number)
+        detail_parts.append(
+            "delivery sensor confirmed" if job.sensor_confirmed
+            else "delivery sensor not confirmed"
+        )
+        if job.sensor_event_id:
+            detail_parts.append(f"sensor event {job.sensor_event_id}")
+        if job.error_code:
+            detail_parts.append(f"error {job.error_code}")
+        if job.error_message:
+            detail_parts.append(job.error_message)
+        entries.append(
+            OwnerMachineTimelineEntry(
+                id=f"job:{job.id}", kind="dispense", event_type="DISPENSE_JOB",
+                severity="ERROR" if job.status == "FAILED" else "INFO",
+                title=f"Dispense {job.status.lower().replace('_', ' ')}",
+                detail=" · ".join(detail_parts),
+                occurred_at=job.completed_at or job.started_at or job.created_at,
+            )
+        )
+
+    for order in orders:
+        contact_parts = [
+            value for value in (
+                order.customer_name,
+                order.customer_phone,
+                order.customer_email,
+            ) if value
+        ]
+        payment = payments_by_order.get(order.id)
+        detail_parts = [
+            order.order_number,
+            f"{str(order.order_type).replace('_', ' ').title()} order",
+            "Products: " + ("; ".join(products_by_order.get(order.id, [])) or "none listed"),
+            "Payer contact: " + (" · ".join(contact_parts) if contact_parts else "not returned by payment provider"),
+        ]
+        if payment is not None:
+            detail_parts.append(f"Payment reference: {payment.merchant_order_id}")
+            if payment.transaction_id:
+                detail_parts.append(f"Chapa reference: {payment.transaction_id}")
+        entries.append(
+            OwnerMachineTimelineEntry(
+                id=f"order:{order.id}", kind="order", event_type="ORDER",
+                severity="WARNING" if order.status == "PAYMENT_REVIEW" else "INFO",
+                title=f"Order {order.status.lower().replace('_', ' ')}",
+                detail=" · ".join(detail_parts),
+                occurred_at=order.updated_at or order.created_at,
+            )
+        )
+    return sorted(entries, key=lambda entry: entry.occurred_at, reverse=True)[:limit]
+
+
+@router.patch(
+    "/machines/{machine_id}/operational-status",
+    response_model=OwnerMachineStatusResponse,
+)
+def update_owned_machine_operational_status(
+    update_data: OwnerMachineOperationalStatusUpdate,
+    machine: Machine = Depends(require_machine_owner),
+    current_admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+) -> OwnerMachineStatusResponse:
+    """Pause sales, resume sales, or place an owned machine out of service."""
+
+    next_status = update_data.operational_status
+    previous_status = machine.operational_status
+    if next_status != previous_status:
+        machine.operational_status = next_status
+        db.add(MachineEvent(
+            machine_id=machine.id,
+            event_type="OWNER_CONTROL",
+            severity="WARNING" if next_status == "OUT_OF_SERVICE" else "INFO",
+            event_code=f"MACHINE_{next_status}",
+            message=f"Machine operational status changed from {previous_status} to {next_status}.",
+            event_data={
+                "previous_status": previous_status,
+                "operational_status": next_status,
+                "performed_by_admin_id": str(current_admin.id),
+            },
+            occurred_at=datetime.now(timezone.utc),
+        ))
+        db.commit()
+        db.refresh(machine)
     return OwnerMachineStatusResponse.model_validate(machine)
 
 

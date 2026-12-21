@@ -45,11 +45,24 @@ def create_support_ticket(
     ticket = SupportTicket(
         ticket_number=_ticket_number(),
         order_id=order.id,
-        customer_name=ticket_data.customer_name.strip(),
-        customer_email=str(ticket_data.customer_email).lower(),
-        customer_phone=ticket_data.customer_phone.strip(),
+        customer_name=(
+            order.customer_name
+            or (ticket_data.customer_name.strip() if ticket_data.customer_name else None)
+        ),
+        customer_email=(
+            order.customer_email
+            or (str(ticket_data.customer_email).lower() if ticket_data.customer_email else None)
+        ),
+        customer_phone=(
+            order.customer_phone
+            or (ticket_data.customer_phone.strip() if ticket_data.customer_phone else None)
+        ),
         issue_type=ticket_data.issue_type.strip().upper(),
-        description=ticket_data.description.strip(),
+        description=(
+            ticket_data.description.strip()
+            if ticket_data.description
+            else f"Kiosk support report: {ticket_data.issue_type.strip().upper().replace('_', ' ')}."
+        ),
         requested_amount=order.total_amount,
         currency=order.currency,
         status="OPEN",

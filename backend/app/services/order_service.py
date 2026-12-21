@@ -68,7 +68,11 @@ def create_order(db: Session, order_data: OrderCreate) -> Order:
                 detail="Machine not found.",
             )
 
-        if not machine.is_active or machine.status != "online":
+        if (
+            not machine.is_active
+            or machine.status != "online"
+            or machine.operational_status != "ACTIVE"
+        ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="This vending machine is currently unavailable.",
@@ -229,7 +233,11 @@ def create_order(db: Session, order_data: OrderCreate) -> Order:
                 if order_data.customer_email
                 else None
             ),
-            customer_phone=order_data.customer_phone.strip(),
+            customer_phone=(
+                order_data.customer_phone.strip()
+                if order_data.customer_phone
+                else None
+            ),
             status="PENDING_PAYMENT",
             subtotal=subtotal,
             total_amount=subtotal,

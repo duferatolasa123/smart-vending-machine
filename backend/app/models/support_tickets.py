@@ -28,9 +28,9 @@ class SupportTicket(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     order_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("orders.id", ondelete="RESTRICT"), nullable=False, index=True,
     )
-    customer_name: Mapped[str] = mapped_column(String(150), nullable=False)
-    customer_email: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
-    customer_phone: Mapped[str] = mapped_column(String(30), nullable=False)
+    customer_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    customer_email: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    customer_phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     issue_type: Mapped[str] = mapped_column(String(40), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     requested_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)

@@ -145,7 +145,7 @@ export default function SupportTicketsPage() {
       <section className="portal-ticket-inbox" aria-label="Support ticket list">
         {filteredTickets.length ? filteredTickets.map(ticket => <button className={`portal-ticket-card ${ticket.id === selectedId ? "is-selected" : ""}`} key={ticket.id} onClick={() => selectTicket(ticket)}>
           <div className="portal-ticket-card-top"><span className="portal-ticket-number">{ticket.ticket_number}</span><span className={`portal-ticket-status ${statusClass(ticket.status)}`}>{STATUS_LABELS[ticket.status] || ticket.status}</span></div>
-          <strong>{ticket.customer_name}</strong>
+          <strong>{ticket.customer_name || "Payer details unavailable"}</strong>
           <span className="portal-ticket-issue">{String(ticket.issue_type).replaceAll("_", " ").toLowerCase()}</span>
           <div className="portal-ticket-card-bottom"><span>{formatDate(ticket.created_at)}</span><b>{formatAmount(ticket.requested_amount, ticket.currency)}</b></div>
         </button>) : <div className="portal-inbox-empty">No reports match those filters.</div>}
@@ -156,7 +156,7 @@ export default function SupportTicketsPage() {
           <div><span className="portal-eyebrow">CASE DETAILS</span><h2>{selected.ticket_number}</h2><p>Submitted {formatDate(selected.created_at)}</p></div>
           <span className={`portal-ticket-status ${statusClass(selected.status)}`}>{STATUS_LABELS[selected.status] || selected.status}</span>
         </header>
-        <div className="portal-case-customer"><span className="portal-customer-avatar">{String(selected.customer_name || "C").slice(0, 1).toUpperCase()}</span><div><strong>{selected.customer_name}</strong><span>{selected.customer_email}</span>{selected.customer_phone && <span>{selected.customer_phone}</span>}</div></div>
+        <div className="portal-case-customer"><span className="portal-customer-avatar">{String(selected.customer_name || "C").slice(0, 1).toUpperCase()}</span><div><strong>{selected.customer_name || "Payer details unavailable"}</strong>{selected.customer_email && <span>{selected.customer_email}</span>}{selected.customer_phone && <span>{selected.customer_phone}</span>}</div></div>
         <div className="portal-case-order"><span><CreditCard size={16}/> Related order</span><b>{selected.order_id}</b></div>
         <div className="portal-case-summary"><span className="portal-case-label">REPORTED ISSUE</span><h3>{String(selected.issue_type).replaceAll("_", " ").toLowerCase()}</h3><p>{selected.description}</p></div>
         <div className="portal-refund-callout"><span>Requested refund</span><strong>{formatAmount(selected.requested_amount, selected.currency)}</strong></div>

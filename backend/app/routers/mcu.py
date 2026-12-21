@@ -131,6 +131,8 @@ def claim_next_dispense_job(
     """Atomically claim the next paid dispense job for an MCU."""
     machine = _machine_or_404(db, machine_id)
     _authenticate(machine, x_machine_token)
+    if machine.operational_status == "OUT_OF_SERVICE":
+        return None
     job = db.scalar(
         select(DispenseJob)
         .where(

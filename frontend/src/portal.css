@@ -383,3 +383,15 @@
 @media (prefers-reduced-motion: reduce) {
   .portal-role-link { transition: none; }
 }
+.owner-control-panel, .owner-timeline-panel { margin-bottom: 13px; }
+.owner-control-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.owner-control-actions button { min-height: 38px; }
+.owner-timeline { list-style: none; position: relative; display: grid; gap: 0; margin: 0; padding: 2px 0 0 7px; }
+.owner-timeline::before { content: ""; position: absolute; top: 9px; bottom: 18px; left: 11px; width: 1px; background: #e8e3ed; }
+.owner-timeline-entry { position: relative; display: flex; gap: 13px; padding: 10px 0; }
+.owner-timeline-dot { z-index: 1; flex: 0 0 9px; width: 9px; height: 9px; margin: 3px 0 0; border: 2px solid #fff; border-radius: 50%; background: #7a5ca6; box-shadow: 0 0 0 1px #d6cbe4; }
+.owner-timeline-entry.severity-warning .owner-timeline-dot, .owner-timeline-entry.severity-error .owner-timeline-dot, .owner-timeline-entry.severity-critical .owner-timeline-dot { background: #c06a4e; box-shadow: 0 0 0 1px #edd1c7; }
+.owner-timeline-entry > div { min-width: 0; display: grid; gap: 4px; }
+.owner-timeline-entry strong { color: #393448; font-size: 10px; text-transform: capitalize; }
+.owner-timeline-entry small { color: #797384; font-size: 9px; line-height: 1.5; overflow-wrap: anywhere; }
+.owner-timeline-entry time { color: #a09aa8; font-size: 8px; }

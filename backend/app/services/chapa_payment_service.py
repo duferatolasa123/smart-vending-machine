@@ -219,6 +219,20 @@ def initialize_chapa_payment(
         },
     }
 
+    # Prefill payer details only when the order already has them. The kiosk
+    # may leave these blank so the hosted checkout/payment method can collect
+    # them without requiring a keyboard on the vending machine.
+    if order.customer_name:
+        name_parts = order.customer_name.strip().split(maxsplit=1)
+        if name_parts:
+            payload["first_name"] = name_parts[0]
+        if len(name_parts) > 1:
+            payload["last_name"] = name_parts[1]
+    if order.customer_email:
+        payload["email"] = order.customer_email
+    if order.customer_phone:
+        payload["phone_number"] = order.customer_phone
+
     if settings.chapa_callback_url:
         payload["callback_url"] = _append_query(
             settings.chapa_callback_url,

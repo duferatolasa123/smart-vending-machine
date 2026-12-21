@@ -29,6 +29,10 @@ class Machine(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "status IN ('offline', 'online', 'maintenance', 'error')",
             name="ck_machines_status_valid",
         ),
+        CheckConstraint(
+            "operational_status IN ('ACTIVE', 'PAUSED', 'OUT_OF_SERVICE')",
+            name="ck_machines_operational_status_valid",
+        ),
     )
 
     machine_code: Mapped[str] = mapped_column(
@@ -61,6 +65,12 @@ class Machine(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     status: Mapped[str] = mapped_column(
         String(30),
         default="offline",
+        nullable=False,
+    )
+
+    operational_status: Mapped[str] = mapped_column(
+        String(30),
+        default="ACTIVE",
         nullable=False,
     )
 
