@@ -53,7 +53,10 @@ export function toKioskProduct(product) {
     // supplies only kiosk presentation and the bundled photo.
     name: product.name,
     price: product.price,
-    kioskImage: product.image_data || product.image_path || bundledImage(profile),
+    // Bundled Vite assets are emitted with valid hashed URLs. Legacy database
+    // paths such as /assets/products/mirinda.jpg are not in frontend/public,
+    // so they 404 when used directly by the kiosk.
+    kioskImage: bundledImage(profile) || product.image_data || product.image_path || "",
     kioskColor: profile.color,
     kioskOrder: products.indexOf(profile),
   };
