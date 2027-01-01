@@ -414,13 +414,14 @@ def add_owned_machine_catalog_product(
     machine_product = MachineProduct(machine_id=machine.id, product_id=product.id, price=product_data.price, is_active=True)
     db.add(machine_product)
     inventory = db.scalar(select(Inventory).where(Inventory.machine_slot_id == slot.id))
-    if inventory is not None and (inventory.quantity > 0 or inventory.reserved_quantity > 0):
-        raise HTTPException(status_code=409, detail="Empty this product rack before assigning a different product.")
     if inventory is None:
         inventory = Inventory(machine_slot_id=slot.id, quantity=0, reserved_quantity=0)
         db.add(inventory)
         db.flush()
-    for cell in ensure_rack_cells(db, inventory):
+    cells = ensure_rack_cells(db, inventory)
+    if inventory.quantity > 0 or inventory.reserved_quantity > 0 or any(cell.is_occupied for cell in cells):
+        raise HTTPException(status_code=409, detail="Empty and reconcile this product rack before assigning a different product.")
+    for cell in cells:
         cell.is_occupied = False
     try:
         db.commit()
@@ -517,7 +518,12 @@ def delete_owned_machine_catalog_product(
     slots = db.scalars(select(MachineSlot).where(MachineSlot.machine_id == machine.id, MachineSlot.product_id == product_id)).all()
     for slot in slots:
         inventory = db.scalar(select(Inventory).where(Inventory.machine_slot_id == slot.id))
-        if inventory is not None and (inventory.quantity > 0 or inventory.reserved_quantity > 0):
+        cells = ensure_rack_cells(db, inventory) if inventory is not None else []
+        if inventory is not None and (
+            inventory.quantity > 0
+            or inventory.reserved_quantity > 0
+            or any(cell.is_occupied for cell in cells)
+        ):
             raise HTTPException(status_code=409, detail="Remove all stocked and reserved rack items before removing this product.")
         slot.product_id = None
     machine_product.is_active = False

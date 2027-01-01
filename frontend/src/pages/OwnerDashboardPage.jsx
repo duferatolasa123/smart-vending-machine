@@ -133,9 +133,16 @@ export default function OwnerDashboardPage() {
     try {
       await apiRequest(`/api/owner/machines/${selectedMachine.id}/catalog`, { method: "POST", token, body: JSON.stringify({ ...productForm, price: Number(productForm.price) }) });
       setProductForm({ slot_id: "", category_id: "", name: "", sku: "", description: "", price: "", image_data: "" });
-      const nextCatalog = await apiRequest(`/api/owner/machines/${selectedMachine.id}/catalog`, { token });
+      const [nextCatalog, nextSlots, nextInventory] = await Promise.all([
+        apiRequest(`/api/owner/machines/${selectedMachine.id}/catalog`, { token }),
+        apiRequest(`/api/owner/machines/${selectedMachine.id}/slots`, { token }),
+        apiRequest(`/api/owner/machines/${selectedMachine.id}/inventory`, { token }),
+      ]);
       setCatalog(nextCatalog);
       setCatalogDrafts(Object.fromEntries(nextCatalog.map(item => [item.product_id, { name: item.name, sku: item.sku, description: item.description || "", price: item.price, category_id: item.category_id, image_data: item.image_data || "", is_active: item.is_active }])));
+      setCatalogPrices(Object.fromEntries(nextCatalog.map(item => [item.product_id, item.price])));
+      setSlots(nextSlots);
+      setInventory(nextInventory);
     } catch (requestError) { setError(requestError.message || "Could not add product."); }
   }
 
@@ -144,6 +151,22 @@ export default function OwnerDashboardPage() {
     try {
       await apiRequest(`/api/owner/machines/${selectedMachine.id}/catalog/${item.product_id}`, { method: "DELETE", token });
       setCatalog(current => current.filter(product => product.product_id !== item.product_id));
+      setCatalogPrices(current => {
+        const next = { ...current };
+        delete next[item.product_id];
+        return next;
+      });
+      setCatalogDrafts(current => {
+        const next = { ...current };
+        delete next[item.product_id];
+        return next;
+      });
+      const [nextSlots, nextInventory] = await Promise.all([
+        apiRequest(`/api/owner/machines/${selectedMachine.id}/slots`, { token }),
+        apiRequest(`/api/owner/machines/${selectedMachine.id}/inventory`, { token }),
+      ]);
+      setSlots(nextSlots);
+      setInventory(nextInventory);
     } catch (requestError) { setError(requestError.message || "Could not remove product."); }
   }
 
