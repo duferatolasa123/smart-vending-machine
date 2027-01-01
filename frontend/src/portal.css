@@ -210,6 +210,7 @@
 .portal-ticket-status.status-refund-pending { background: #f2edff; color: #6946ae; }
 .portal-ticket-status.status-refunded { background: #e8f7ef; color: #21764d; }
 .portal-ticket-status.status-rejected { background: #fff0ef; color: #a64b4c; }
+.portal-ticket-status.status-resolved { background: #e8f7ef; color: #21764d; }
 .portal-case-panel, .portal-case-placeholder { min-width: 0; padding: clamp(17px, 2.5vw, 25px); border: 1px solid #e9e5ed; border-radius: 17px; background: #fff; box-shadow: 0 10px 30px #30283b06; }
 .portal-case-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 15px; border-bottom: 1px solid #efecf2; }
 .portal-case-heading h2 { margin: 5px 0 4px; color: #2d293d; font-size: 20px; letter-spacing: -.5px; }

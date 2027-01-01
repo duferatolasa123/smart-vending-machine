@@ -16,7 +16,7 @@ from app.security.dependencies import require_company_admin, require_company_vie
 
 router = APIRouter(prefix="/api", tags=["Customer Support"])
 OPEN_STATUSES = {"OPEN", "UNDER_REVIEW", "REFUND_PENDING"}
-ADMIN_STATUSES = OPEN_STATUSES | {"REFUNDED", "REJECTED"}
+ADMIN_STATUSES = OPEN_STATUSES | {"RESOLVED", "REFUNDED", "REJECTED"}
 
 
 def _ticket_number() -> str:
@@ -100,7 +100,7 @@ def update_support_ticket(
     ticket.status = new_status
     ticket.admin_note = update.admin_note.strip() if update.admin_note else None
     ticket.refund_reference = update.refund_reference.strip() if update.refund_reference else ticket.refund_reference
-    ticket.resolved_by_admin_id = admin.id if new_status in {"REFUNDED", "REJECTED"} else None
+    ticket.resolved_by_admin_id = admin.id if new_status in {"RESOLVED", "REFUNDED", "REJECTED"} else None
     db.commit()
     db.refresh(ticket)
     return SupportTicketResponse.model_validate(ticket)

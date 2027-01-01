@@ -23,9 +23,11 @@ from app.models.order_items import OrderItem
 from app.models.orders import Order
 from app.models.payments import Payment
 from app.models.products import Product
+from app.models.support_tickets import SupportTicket
 from app.schemas.machine_slot import MachineSlotResponse
 from app.schemas.inventory import InventoryAdjustment, InventoryCellAdjustment, InventoryResponse
 from app.schemas.order import OrderResponse
+from app.schemas.support_ticket import OwnerSupportTicketUpdate, SupportTicketResponse
 from app.schemas.owner import (
     OwnerCatalogProductResponse,
     OwnerCatalogProductCreate,
@@ -62,6 +64,88 @@ router = APIRouter(
     prefix="/api/owner",
     tags=["Owner Machine Access"],
 )
+
+
+def _owned_support_ticket_response(ticket: SupportTicket, order: Order, machine: Machine) -> SupportTicketResponse:
+    payload = SupportTicketResponse.model_validate(ticket).model_dump()
+    payload.update(
+        order_number=order.order_number,
+        machine_id=machine.id,
+        machine_name=machine.name,
+    )
+    return SupportTicketResponse.model_validate(payload)
+
+
+@router.get(
+    "/support/tickets",
+    response_model=list[SupportTicketResponse],
+)
+def list_owned_support_tickets(
+    current_owner: Admin = Depends(require_roles("MACHINE_OWNER")),
+    db: Session = Depends(get_db),
+) -> list[SupportTicketResponse]:
+    """List support reports for machines actively owned by this account."""
+    rows = db.execute(
+        select(SupportTicket, Order, Machine)
+        .join(Order, Order.id == SupportTicket.order_id)
+        .join(Machine, Machine.id == Order.machine_id)
+        .join(MachineOwnership, MachineOwnership.machine_id == Machine.id)
+        .where(
+            MachineOwnership.owner_admin_id == current_owner.id,
+            MachineOwnership.status == "ACTIVE",
+        )
+        .order_by(SupportTicket.created_at.desc())
+    ).all()
+    return [_owned_support_ticket_response(ticket, order, machine) for ticket, order, machine in rows]
+
+
+@router.patch(
+    "/support/tickets/{ticket_id}",
+    response_model=SupportTicketResponse,
+)
+def update_owned_support_ticket(
+    ticket_id: UUID,
+    update: OwnerSupportTicketUpdate,
+    current_owner: Admin = Depends(require_roles("MACHINE_OWNER")),
+    db: Session = Depends(get_db),
+) -> SupportTicketResponse:
+    """Record progress and a resolution note for an actively owned machine."""
+    row = db.execute(
+        select(SupportTicket, Order, Machine)
+        .join(Order, Order.id == SupportTicket.order_id)
+        .join(Machine, Machine.id == Order.machine_id)
+        .join(MachineOwnership, MachineOwnership.machine_id == Machine.id)
+        .where(
+            SupportTicket.id == ticket_id,
+            MachineOwnership.owner_admin_id == current_owner.id,
+            MachineOwnership.status == "ACTIVE",
+        )
+        .with_for_update(of=SupportTicket)
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Support ticket not found.")
+    ticket, order, machine = row
+    if ticket.status == "REFUND_PENDING" and update.status != "REFUND_PENDING":
+        raise HTTPException(
+            status_code=409,
+            detail="This ticket is awaiting a payment refund update and cannot be moved by the owner.",
+        )
+    if ticket.status in {"RESOLVED", "REFUNDED", "REJECTED"} and update.status != ticket.status:
+        raise HTTPException(status_code=409, detail="This closed ticket cannot be reopened by the owner.")
+    if update.status in {"REFUNDED", "REJECTED"} and update.status != ticket.status:
+        raise HTTPException(status_code=403, detail="Only company support can close a ticket or confirm a refund.")
+    if update.status == "RESOLVED" and not (update.admin_note or "").strip():
+        raise HTTPException(status_code=422, detail="Add a resolution note before marking the ticket resolved.")
+    ticket.status = update.status
+    ticket.admin_note = update.admin_note.strip() if update.admin_note else None
+    ticket.resolved_by_admin_id = current_owner.id if update.status == "RESOLVED" else None
+    try:
+        db.commit()
+        db.refresh(ticket)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Support ticket update conflicted with another update.") from exc
+    return _owned_support_ticket_response(ticket, order, machine)
 
 
 @router.get(

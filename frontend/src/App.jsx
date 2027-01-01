@@ -145,10 +145,11 @@ export default function App() {
       <Route path="/login" element={<AdminLoginPage/>}/>
       <Route path="/owner/activate" element={<OwnerActivationPage/>}/>
       <Route path="/owner" element={<WorkspaceAccessGuard workspace="owner"><OwnerDashboardPage/></WorkspaceAccessGuard>}/>
+      <Route path="/owner/support" element={<WorkspaceAccessGuard workspace="owner"><SupportTicketsPage workspace="owner"/></WorkspaceAccessGuard>}/>
       <Route path="/company" element={<WorkspaceAccessGuard workspace="company"><CompanyDashboardPage/></WorkspaceAccessGuard>}/>
       <Route path="/company/admins" element={<WorkspaceAccessGuard workspace="company"><CompanyAdminManagementPage/></WorkspaceAccessGuard>}/>
       <Route path="/company/machine-sales" element={<WorkspaceAccessGuard workspace="company"><MachineSalesAdminPage/></WorkspaceAccessGuard>}/>
-      <Route path="/company/support" element={<WorkspaceAccessGuard workspace="company"><SupportTicketsPage/></WorkspaceAccessGuard>}/>
+      <Route path="/company/support" element={<Navigate to="/company" replace />}/>
       <Route path="/machine-admin" element={<MachineAdminDashboardPage/>}/>
       <Route path="/contact" element={<ContactPage/>}/>
       <Route path="/locations" element={<LocationsPage/>}/>

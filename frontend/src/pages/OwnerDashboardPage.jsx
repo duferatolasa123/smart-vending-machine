@@ -198,7 +198,7 @@ export default function OwnerDashboardPage() {
       <div><span className="portal-eyebrow">OWNER WORKSPACE</span><h1>Your <em>machines.</em></h1><p>Select an assigned machine to manage its operating details from one workspace. Depending on the configuration, you can update product information and prices, load or remove rack stock, review orders and machine events, and control whether new sales are enabled.</p></div>
       <button className="portal-icon-action" onClick={logout} aria-label="Sign out"><LogOut size={17}/></button>
     </header>
-    <SectionNavigation label="OWNER WORKSPACE" items={selectedMachine ? OWNER_NAV_ITEMS : OWNER_NAV_ITEMS.slice(0, 1)} />
+    <SectionNavigation label="OWNER WORKSPACE" items={selectedMachine ? OWNER_NAV_ITEMS : [OWNER_NAV_ITEMS[0], OWNER_NAV_ITEMS[4]]} />
     {error && <p className="portal-alert" role="alert">{error}</p>}
     <div className="portal-section-heading" id="owner-machines"><div><span className="portal-eyebrow">YOUR FLEET</span><h2>Assigned machines</h2></div><span className="portal-section-count">{busy ? "Loading…" : `${machines.length} assigned`}</span></div>
     {machines.length ? <div className="portal-machine-grid portal-owner-machine-grid">
