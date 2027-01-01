@@ -390,6 +390,49 @@ def fulfill_verified_chapa_payment(
             requires_manual_review=True,
         )
 
+    except PaymentFulfillmentStateError:
+        # Chapa has independently verified this transaction, but the local
+        # order state is not safe for automatic fulfillment. Preserve the
+        # verified payment and route the order to review instead of returning
+        # an HTTP error that makes a paid customer appear unpaid.
+        db.rollback()
+        payment = db.scalar(
+            select(Payment)
+            .where(Payment.merchant_order_id == verification.merchant_order_id)
+            .with_for_update()
+        )
+        if payment is None:
+            raise PaymentFulfillmentNotFoundError(
+                "The local payment record was not found after Chapa verification."
+            )
+        if payment.status == "SUCCESS" and payment.transaction_id != verification.transaction_id:
+            raise PaymentFulfillmentMismatchError(
+                "The successful payment has a different provider transaction ID."
+            )
+        order = db.scalar(
+            select(Order).where(Order.id == payment.order_id).with_for_update()
+        )
+        if order is None:
+            raise PaymentFulfillmentNotFoundError(
+                "The payment's associated order was not found."
+            )
+
+        payment.status = "SUCCESS"
+        payment.transaction_id = verification.transaction_id
+        payment.paid_at = payment.paid_at or _utc_now()
+        if order.status not in {"COMPLETED", "REFUND_PENDING", "REFUNDED"}:
+            order.status = "PAYMENT_REVIEW"
+        order.paid_at = order.paid_at or payment.paid_at
+        db.commit()
+        return PaymentFulfillmentResult(
+            merchant_order_id=payment.merchant_order_id,
+            transaction_id=verification.transaction_id,
+            payment_status="SUCCESS",
+            order_status=order.status,
+            dispense_jobs_created=0,
+            requires_manual_review=order.status not in {"COMPLETED", "REFUNDED"},
+        )
+
     except IntegrityError as exc:
         db.rollback()
         raise PaymentFulfillmentStateError(
