@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { Activity, Box, Clock3, LogOut, Package, Pause, Play, Plus, RefreshCw, Save, ShieldAlert, Trash2, Upload } from "lucide-react";
-import { Navigate, useLocation } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import { apiRequest } from "../services/api";
 import { OWNER_NAV_ITEMS, SectionNavigation } from "../components/PortalNavigation";
 import { ADMIN_TOKEN_KEY, clearAdminToken } from "../auth/adminSession";
 
 export default function OwnerDashboardPage() {
   const [token, setToken] = useState(() => sessionStorage.getItem(ADMIN_TOKEN_KEY) || "");
-  const location = useLocation();
   const [machines, setMachines] = useState([]);
   const [selectedMachine, setSelectedMachine] = useState(null);
   const [catalog, setCatalog] = useState([]);
@@ -171,7 +170,6 @@ export default function OwnerDashboardPage() {
       <button className="portal-icon-action" onClick={logout} aria-label="Sign out"><LogOut size={17}/></button>
     </header>
     <SectionNavigation label="OWNER WORKSPACE" items={selectedMachine ? OWNER_NAV_ITEMS : OWNER_NAV_ITEMS.slice(0, 1)} />
-    {location.state?.workspaceNotice && <p className="portal-alert" role="status">{location.state.workspaceNotice}</p>}
     {error && <p className="portal-alert" role="alert">{error}</p>}
     <div className="portal-section-heading" id="owner-machines"><div><span className="portal-eyebrow">YOUR FLEET</span><h2>Assigned machines</h2></div><span className="portal-section-count">{busy ? "Loading…" : `${machines.length} assigned`}</span></div>
     {machines.length ? <div className="portal-machine-grid portal-owner-machine-grid">

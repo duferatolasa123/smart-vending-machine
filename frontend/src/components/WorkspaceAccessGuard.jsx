@@ -33,13 +33,7 @@ export default function WorkspaceAccessGuard({ workspace, children }) {
 
         const destination = workspaceForRoles(roles);
         if (destination) {
-          const workspaceName = workspace === "owner" ? "owner" : "company";
-          navigate(destination, {
-            replace: true,
-            state: {
-              workspaceNotice: `This account is not permitted to enter the ${workspaceName} workspace. You were sent to the workspace assigned to your account.`,
-            },
-          });
+          navigate(destination, { replace: true });
           return;
         }
 

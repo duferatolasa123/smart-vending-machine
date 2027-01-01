@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { Activity, Building2, Clock3, LogOut, RefreshCw } from "lucide-react";
-import { Navigate, useLocation } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import { apiRequest } from "../services/api";
 import { CompanyNavigation } from "../components/PortalNavigation";
 import { ADMIN_TOKEN_KEY, clearAdminToken } from "../auth/adminSession";
 
 export default function CompanyDashboardPage() {
   const [token, setToken] = useState(() => sessionStorage.getItem(ADMIN_TOKEN_KEY) || "");
-  const location = useLocation();
   const [machines, setMachines] = useState([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -48,7 +47,6 @@ export default function CompanyDashboardPage() {
       </div>
     </header>
     <CompanyNavigation />
-    {location.state?.workspaceNotice && <p className="portal-alert" role="status">{location.state.workspaceNotice}</p>}
     {error && <p className="portal-alert" role="alert">{error}</p>}
     <div className="portal-metric-grid">
       <article className="portal-metric-card"><span className="portal-metric-icon"><Building2 size={19}/></span><small>ACTIVE FLEET</small><strong>{machines.length}</strong><span>machines in your company view</span></article>

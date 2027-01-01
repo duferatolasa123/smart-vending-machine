@@ -48,11 +48,7 @@ export default function AdminLoginPage() {
       clearAdminToken();
       throw new Error("This account is not assigned to the company or owner workspace.");
     }
-    const requestedRoute = requestedWorkspace ? `/${requestedWorkspace}` : null;
-    const state = requestedRoute && destination !== requestedRoute
-      ? { workspaceNotice: `Your account cannot enter ${requestedWorkspace} access. Opening the workspace assigned to your account.` }
-      : undefined;
-    navigate(destination, { replace: true, state });
+    navigate(destination, { replace: true });
   }
 
   async function submit(event) {
@@ -70,7 +66,9 @@ export default function AdminLoginPage() {
       await continueToWorkspace(result.access_token);
     } catch (requestError) {
       clearAdminToken();
-      setError(requestError.message || (isRegistering ? "Could not create the account." : "Login failed."));
+      setError(isRegistering
+        ? requestError.message || "Could not create the account."
+        : "Email or password is incorrect. Please check your credentials and try again.");
     } finally {
       setBusy(false);
     }
