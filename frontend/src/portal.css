@@ -16,6 +16,13 @@
 
 .portal-login-page { min-height: 670px; display: grid; align-items: center; }
 .portal-login-shell { width: 100%; min-height: 590px; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(380px, .95fr); overflow: hidden; border: 1px solid #ebe7f0; border-radius: 28px; background: #fff; box-shadow: 0 25px 80px #33234912; }
+.portal-login-shell.is-compact { width: min(460px, 100%); min-height: 0; display: block; overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.portal-login-page.is-compact { min-height: calc(100vh - 150px); align-items: center; }
+.portal-login-shell.is-compact .portal-login-card { width: 100%; padding: 0; }
+.portal-login-shell.is-compact .portal-login-form { gap: 15px; }
+.portal-login-shell.is-compact .portal-login-form > label { margin-top: 2px; }
+.portal-login-shell.is-compact .portal-login-input { min-height: 56px; }
+.portal-login-shell.is-compact .portal-login-submit { min-height: 55px; margin-top: 5px; }
 .portal-login-story { position: relative; min-height: 590px; overflow: hidden; padding: clamp(32px, 5vw, 64px); color: #fff; background: radial-gradient(ellipse at 95% 8%, color-mix(in srgb, var(--portal-accent) 58%, transparent), transparent 38%), linear-gradient(142deg, #211d35 2%, #29223f 60%, #32294c); }
 .portal-login-story::before { position: absolute; inset: 0; content: ""; opacity: .2; background-image: linear-gradient(#ffffff0a 1px, transparent 1px), linear-gradient(90deg, #ffffff0a 1px, transparent 1px); background-size: 42px 42px; mask-image: linear-gradient(135deg, #000 20%, transparent 85%); }
 .portal-brand-lockup, .portal-login-story > :not(.portal-story-art) { position: relative; z-index: 1; }
@@ -256,7 +263,6 @@
 .portal-sales-listing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .portal-sales-listing { min-width: 0; overflow: hidden; border: 1px solid #ebe7ef; border-radius: 15px; background: #fff; box-shadow: 0 8px 24px #30283b05; }
 .portal-sales-listing-art { min-height: 112px; display: flex; align-items: center; justify-content: space-between; padding: 15px; background: radial-gradient(circle at 80% 20%, #ffffffb8, transparent 28%), linear-gradient(135deg, var(--portal-tint), #f8f6fa); color: var(--portal-accent); }
-.portal-sales-listing-art > img { width: 100%; height: 180px; display: block; object-fit: contain; border-radius: 10px; }
 .portal-sales-listing-art > span { width: 43px; height: 43px; display: grid; place-items: center; border: 1px solid #ffffffb3; border-radius: 14px; background: #ffffffb3; }
 .portal-sales-listing-art small { padding: 6px 8px; border: 1px solid #ffffffb3; border-radius: 20px; background: #ffffffa3; color: #6f687a; font-size: 7px; font-weight: 850; letter-spacing: .5px; }
 .portal-sales-listing-body { padding: 14px; }
@@ -383,6 +389,42 @@
 @media (prefers-reduced-motion: reduce) {
   .portal-role-link { transition: none; }
 }
+
+/* Shared public/company typography. Keep the same reading rhythm on every non-kiosk page. */
+.kiosk-shell :is(.public-home-page, .machine-sales-page, .locations-page, .public-info-page, .portal-page) :is(h1, h2, h3, h4, p, li, a, button, label, input, select, textarea) { font-family: 'DM Sans', sans-serif; }
+.kiosk-shell :is(.public-home-page, .machine-sales-page, .locations-page, .public-info-page, .portal-page) :is(h1, h2, h3, h4) { font-family: 'DM Sans', sans-serif; font-weight: 700; letter-spacing: -1px; }
+.kiosk-shell :is(.public-home-page, .machine-sales-page, .locations-page, .public-info-page, .portal-page) h1 { font-size: 3.25rem !important; line-height: 1.1 !important; }
+.kiosk-shell :is(.public-home-page, .machine-sales-page, .locations-page, .public-info-page, .portal-page) h2 { font-size: 2rem !important; line-height: 1.2 !important; }
+.kiosk-shell :is(.public-home-page, .machine-sales-page, .locations-page, .public-info-page, .portal-page) h3 { font-size: 1.25rem !important; line-height: 1.3 !important; }
+.kiosk-shell :is(.public-home-page, .machine-sales-page, .locations-page, .public-info-page, .portal-page) :is(p, li, label, input, select, textarea) { font-size: 1rem !important; line-height: 1.65 !important; }
+.kiosk-shell :is(.public-home-page, .machine-sales-page, .locations-page, .public-info-page, .portal-page) :is(a, button) { font-size: .9rem !important; line-height: 1.3 !important; }
+.kiosk-shell :is(.public-home-page, .machine-sales-page, .locations-page, .public-info-page, .portal-page) :is(small, time, .public-info-kicker, .locations-kicker, .company-home-eyebrow, .company-home-section-kicker, .portal-eyebrow) { font-size: .75rem !important; line-height: 1.35 !important; }
+.kiosk-shell :is(.public-home-page, .machine-sales-page, .locations-page, .public-info-page, .portal-page) em { font-family: inherit; }
+.kiosk-topbar, .kiosk-topbar :is(a, button), .company-site-footer, .company-site-footer a { font-family: 'DM Sans', sans-serif; }
+.site-navigation-link, .company-site-footer a { font-size: .9rem !important; line-height: 1.3 !important; }
+
+@media (max-width: 720px) {
+  .kiosk-shell :is(.public-home-page, .machine-sales-page, .locations-page, .public-info-page, .portal-page) h1 { font-size: 2.35rem !important; }
+  .kiosk-shell :is(.public-home-page, .machine-sales-page, .locations-page, .public-info-page, .portal-page) h2 { font-size: 1.7rem !important; }
+  .kiosk-shell :is(.public-home-page, .machine-sales-page, .locations-page, .public-info-page, .portal-page) :is(p, li, label, input, select, textarea) { font-size: .95rem !important; }
+}
+
+/* Global site scale: public pages, dashboards, and kiosk workflows share one type system. */
+.kiosk-shell :is(h1, h2, h3, h4, p, li, label, input, select, textarea, a, button, small, time) { font-family: 'DM Sans', sans-serif; }
+.kiosk-shell :is(h1, h2, h3, h4) { font-family: 'DM Sans', sans-serif; font-weight: 700; letter-spacing: -1px; }
+.kiosk-shell h1 { font-size: 3.25rem !important; line-height: 1.1 !important; }
+.kiosk-shell h2 { font-size: 2rem !important; line-height: 1.2 !important; }
+.kiosk-shell h3 { font-size: 1.25rem !important; line-height: 1.3 !important; }
+.kiosk-shell :is(p, li, label, input, select, textarea) { font-size: 1rem !important; line-height: 1.65 !important; }
+.kiosk-shell :is(a, button) { font-size: .9rem !important; line-height: 1.3 !important; }
+.kiosk-shell :is(small, time) { font-size: .75rem !important; line-height: 1.35 !important; }
+.kiosk-shell em { font-family: inherit; }
+
+@media (max-width: 720px) {
+  .kiosk-shell h1 { font-size: 2.35rem !important; }
+  .kiosk-shell h2 { font-size: 1.7rem !important; }
+  .kiosk-shell :is(p, li, label, input, select, textarea) { font-size: .95rem !important; }
+}
 .owner-control-panel, .owner-timeline-panel { margin-bottom: 13px; }
 .owner-control-actions { display: flex; flex-wrap: wrap; gap: 9px; }
 .owner-control-actions button { min-height: 38px; }
@@ -395,3 +437,106 @@
 .owner-timeline-entry strong { color: #393448; font-size: 10px; text-transform: capitalize; }
 .owner-timeline-entry small { color: #797384; font-size: 9px; line-height: 1.5; overflow-wrap: anywhere; }
 .owner-timeline-entry time { color: #a09aa8; font-size: 8px; }
+.owner-rack-list { display: grid; gap: 13px; }
+.owner-rack-card { min-width: 0; padding: 14px; border: 1px solid #ebe7ef; border-radius: 13px; background: linear-gradient(145deg, #fff, #fbfafc); }
+.owner-rack-card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.owner-rack-card-head > div { min-width: 0; display: grid; gap: 4px; }
+.owner-rack-card-head strong { color: #393448; font-size: 12px; }
+.owner-rack-card-head span { color: #8c8795; font-size: 9px; }
+.owner-rack-card-head .owner-rack-count { flex: 0 0 auto; padding: 6px 9px; border-radius: 20px; background: #edf4ee; color: #497858; font-size: 9px; font-weight: 750; }
+.owner-rack-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
+.owner-rack-cell { min-height: 55px; display: grid; align-content: center; justify-items: center; gap: 4px; border: 1px solid #e2dfe7; border-radius: 9px; background: #fff; color: #8d8795; transition: transform .15s, border-color .15s, background .15s; }
+.owner-rack-cell:hover:not(:disabled) { transform: translateY(-1px); border-color: #85b78f; }
+.owner-rack-cell:disabled { cursor: wait; opacity: .72; }
+.owner-rack-cell small { font-size: 8px; font-weight: 700; letter-spacing: .2px; }
+.owner-rack-cell > span { font-size: 15px; line-height: 1; }
+.owner-rack-cell.is-stocked { border-color: #b5d3b9; background: #edf5ee; color: #397548; }
+.owner-rack-cell.is-empty { border-style: dashed; }
+@media (max-width: 520px) { .owner-rack-card { padding: 10px; } .owner-rack-grid { gap: 5px; } .owner-rack-cell { min-height: 49px; border-radius: 7px; } .owner-rack-cell small { font-size: 7px; } }
+
+/* Shared site theme: the same deep-green canvas on public, kiosk, and portal pages. */
+:root {
+  --kiosk-paper: #245742;
+  --kiosk-ink: #17372b;
+  --kiosk-green: #176b4b;
+  --kiosk-bright: #d6f36a;
+  --kiosk-mist: #eff3ea;
+  --kiosk-line: #dfe7dd;
+}
+
+body { min-height: 100vh; background: #245742; color: #f4f7f4; font-size: 16px; }
+.kiosk-shell { background: #245742; color: #f4f7f4; font-size: 16px; }
+.kiosk-topbar, .company-site-footer { background: #245742; border-color: #ffffff30; color: #f4f7f4; }
+.kiosk-topbar .brand, .kiosk-topbar .brand-accent, .site-navigation, .site-navigation-link { color: #f4f7f4; }
+.kiosk-topbar .brand-mark { background: #d6f36a; color: #17372b; }
+.site-navigation-link:hover, .site-navigation-link.is-active { background: #ffffff1c; color: #fff; }
+.site-navigation-link.is-active { box-shadow: inset 0 0 0 1px #ffffff35; }
+.company-site-footer a { color: #e0ede4; }
+.company-site-footer a:hover { color: #d6f36a; }
+.machine-status { color: #e0ebe3; }
+.header-cart, .header-home { border-color: #ffffff45; background: #fff; color: #20372a; }
+.kiosk-main :is(.catalogue-heading h1, .screen-title-row h1, .payment-step-heading h1, .progress-heading h1) { color: #f4f7f4; }
+.kiosk-main :is(.catalogue-heading p, .screen-title-row p, .payment-step-heading p, .progress-heading p) { color: #d7e5da; }
+.kiosk-main :is(.cart-lines, .cart-summary, .payment-scan-layout, .progress-card, .order-terminal, .payment-result-card, .cart-empty) { color: #20372a; }
+.kiosk-shell .empty-state { color: #e1ede4; }
+
+/* Keep the page canvas dark while preserving readable, light content surfaces. */
+.public-info-page > h1, .machine-sales-heading h2,
+.company-home-section-heading h2, .portal-page-heading h1,
+.portal-page > .portal-section-heading h2,
+.portal-page > .portal-support-toolbar .portal-section-heading h2,
+.portal-page > .portal-sales-layout .portal-section-heading h2 { color: #f4f7f4; }
+.public-info-narrow > .public-info-kicker,
+.machine-sales-heading .public-info-kicker,
+.company-home-section-heading .company-home-section-kicker,
+.portal-page-heading > div > .portal-eyebrow,
+.portal-page > .portal-section-heading > div > .portal-eyebrow,
+.portal-page > .portal-support-toolbar .portal-section-heading > div > .portal-eyebrow,
+.portal-page > .portal-sales-layout .portal-section-heading > div > .portal-eyebrow { color: #d6f36a; }
+.public-info-back { color: #d5e3d8; }
+.public-info-page > .public-info-lead { color: #e0ebe3; }
+.public-info-grid article, .contact-card, .location-card, .location-empty,
+.machine-model-card, .company-home-capabilities, .company-home-machine-card,
+.portal-login-shell, .portal-data-panel, .portal-metric-card,
+.portal-machine-card, .portal-workspace-panel, .portal-empty-state,
+.portal-access-gate, .portal-case-panel,
+.portal-case-placeholder, .portal-sales-listing, .portal-ownership-card { color: #20372a; }
+.machine-sales-page { color: #f4f7f4; }
+.machine-sales-heading > p { color: #d7e5da; }
+.machine-sales-contact { color: #20372a; }
+.company-home-page { color: #f4f7f4; }
+.portal-page { color: #f4f7f4; }
+.portal-page-heading h1 { color: #f4f7f4; }
+.portal-page-heading p { color: #d7e5da; }
+.portal-section-count { color: #d7e5da; }
+.portal-inbox-empty { color: #e1ede4; }
+.portal-tone-company, .portal-tone-owner, .portal-tone-machine-admin {
+  --portal-accent: #176b4b;
+  --portal-accent-deep: #10543d;
+  --portal-tint: #e8f6ed;
+  --portal-border: #dcece2;
+}
+.portal-login-story {
+  background: radial-gradient(ellipse at 95% 8%, #2c7658 0, transparent 38%), linear-gradient(142deg, #153d2e 2%, #245742 62%, #174c39);
+}
+
+/* Shared medium body sizing, with a restrained heading hierarchy for scanning. */
+.kiosk-shell :is(p, li, label, input, select, textarea) { font-size: 1rem !important; line-height: 1.65; }
+.kiosk-shell :is(a, button, label, input, select, textarea) { font-size: .94rem !important; }
+.kiosk-shell :is(small, time, .public-info-kicker, .company-home-eyebrow,
+  .company-home-section-kicker, .machine-model-label, .portal-eyebrow,
+  .portal-status-pill, .portal-machine-code) { font-size: .78rem !important; }
+.kiosk-shell h1 { font-size: clamp(2.25rem, 4.5vw, 3.5rem) !important; line-height: 1.08; }
+.kiosk-shell h2 { font-size: clamp(1.65rem, 3vw, 2.25rem) !important; line-height: 1.15; }
+.kiosk-shell h3 { font-size: 1.25rem !important; line-height: 1.3; }
+.company-site-footer { font-size: .88rem; }
+.order-paid-banner { width: fit-content; display: inline-flex; align-items: center; justify-content: center; gap: 10px; margin: 0 auto 16px; padding: 12px 18px; border: 1px solid #d6f36a80; border-radius: 999px; background: #d6f36a; color: #17372b; font-size: 1rem; font-weight: 900; letter-spacing: .7px; }
+.progress-heading h1 { max-width: 800px; margin: 8px auto 14px; }
+.kiosk-store-minimal .catalogue-heading { align-items: center; flex-direction: column; text-align: center; }
+.kiosk-store-minimal .catalogue-intro { max-width: 760px; margin: 14px 0 0; }
+
+@media (max-width: 720px) {
+  .kiosk-shell :is(p, li, label, input, select, textarea) { font-size: .94rem !important; }
+  .kiosk-shell h1 { font-size: clamp(2rem, 8vw, 2.75rem) !important; }
+  .kiosk-shell h2 { font-size: clamp(1.5rem, 6vw, 2rem) !important; }
+}

@@ -24,7 +24,7 @@ from app.models.orders import Order
 from app.models.payments import Payment
 from app.models.products import Product
 from app.schemas.machine_slot import MachineSlotResponse
-from app.schemas.inventory import InventoryAdjustment, InventoryResponse
+from app.schemas.inventory import InventoryAdjustment, InventoryCellAdjustment, InventoryResponse
 from app.schemas.order import OrderResponse
 from app.schemas.owner import (
     OwnerCatalogProductResponse,
@@ -55,6 +55,7 @@ from app.services.owner_activation_email_service import (
     OwnerActivationEmailError,
     send_owner_activation_email,
 )
+from app.services.inventory_rack import apply_quantity_change, ensure_rack_cells, set_cell_occupancy
 
 
 router = APIRouter(
@@ -249,10 +250,18 @@ def get_owned_machine_timeline(
             detail_parts.append(f"Payment reference: {payment.merchant_order_id}")
             if payment.transaction_id:
                 detail_parts.append(f"Chapa reference: {payment.transaction_id}")
+            if payment.refund_status:
+                detail_parts.append(
+                    f"Refund {payment.refund_status.lower()}"
+                    + (
+                        f" for {payment.refund_amount} {order.currency}"
+                        if payment.refund_amount is not None else ""
+                    )
+                )
         entries.append(
             OwnerMachineTimelineEntry(
                 id=f"order:{order.id}", kind="order", event_type="ORDER",
-                severity="WARNING" if order.status == "PAYMENT_REVIEW" else "INFO",
+                severity="WARNING" if order.status in {"PAYMENT_REVIEW", "REFUND_PENDING"} else "INFO",
                 title=f"Order {order.status.lower().replace('_', ' ')}",
                 detail=" · ".join(detail_parts),
                 occurred_at=order.updated_at or order.created_at,
@@ -351,7 +360,7 @@ def get_owned_machine_catalog(
             image_path=product.image_path,
             image_data=product.image_data,
             available_quantity=inventory.available_quantity if inventory else 0,
-            capacity=slot.capacity,
+            capacity=15,
             is_active=machine_product.is_active and product.is_active,
             created_at=machine_product.created_at,
             updated_at=machine_product.updated_at,
@@ -401,10 +410,18 @@ def add_owned_machine_catalog_product(
     db.add(product)
     db.flush()
     slot.product_id = product.id
+    slot.capacity = 15
     machine_product = MachineProduct(machine_id=machine.id, product_id=product.id, price=product_data.price, is_active=True)
     db.add(machine_product)
-    if db.scalar(select(Inventory.id).where(Inventory.machine_slot_id == slot.id)) is None:
-        db.add(Inventory(machine_slot_id=slot.id, quantity=0, reserved_quantity=0))
+    inventory = db.scalar(select(Inventory).where(Inventory.machine_slot_id == slot.id))
+    if inventory is not None and (inventory.quantity > 0 or inventory.reserved_quantity > 0):
+        raise HTTPException(status_code=409, detail="Empty this product rack before assigning a different product.")
+    if inventory is None:
+        inventory = Inventory(machine_slot_id=slot.id, quantity=0, reserved_quantity=0)
+        db.add(inventory)
+        db.flush()
+    for cell in ensure_rack_cells(db, inventory):
+        cell.is_occupied = False
     try:
         db.commit()
         db.refresh(machine_product)
@@ -414,7 +431,7 @@ def add_owned_machine_catalog_product(
     return OwnerCatalogProductResponse(
         machine_id=machine.id, product_id=product.id, slot_id=slot.id, category_id=product.category_id,
         name=product.name, sku=product.sku, description=product.description, price=machine_product.price,
-        image_path=product.image_path, image_data=product.image_data, available_quantity=0, capacity=slot.capacity,
+        image_path=product.image_path, image_data=product.image_data, available_quantity=0, capacity=15,
         is_active=True, created_at=machine_product.created_at, updated_at=machine_product.updated_at,
     )
 
@@ -480,7 +497,7 @@ def update_owned_machine_catalog_product(
         image_path=product.image_path,
         image_data=product.image_data,
         available_quantity=inventory.available_quantity if inventory else 0,
-        capacity=slot.capacity if slot else 0,
+        capacity=15 if slot else 0,
         is_active=machine_product.is_active and product.is_active,
         created_at=machine_product.created_at,
         updated_at=machine_product.updated_at,
@@ -499,6 +516,9 @@ def delete_owned_machine_catalog_product(
         raise HTTPException(status_code=404, detail="Machine product not found.")
     slots = db.scalars(select(MachineSlot).where(MachineSlot.machine_id == machine.id, MachineSlot.product_id == product_id)).all()
     for slot in slots:
+        inventory = db.scalar(select(Inventory).where(Inventory.machine_slot_id == slot.id))
+        if inventory is not None and (inventory.quantity > 0 or inventory.reserved_quantity > 0):
+            raise HTTPException(status_code=409, detail="Remove all stocked and reserved rack items before removing this product.")
         slot.product_id = None
     machine_product.is_active = False
     db.commit()
@@ -512,13 +532,14 @@ def get_owned_machine_inventory(
     machine: Machine = Depends(require_machine_operator("inventory:read")),
     db: Session = Depends(get_db),
 ) -> list[InventoryResponse]:
-    """Return inventory records for slots on an owned machine."""
+    """Return stock records with their product rack cells."""
 
     records = db.scalars(
         select(Inventory)
         .join(MachineSlot, MachineSlot.id == Inventory.machine_slot_id)
-        .where(MachineSlot.machine_id == machine.id)
-        .order_by(MachineSlot.slot_number)
+        .join(Product, Product.id == MachineSlot.product_id)
+        .where(MachineSlot.machine_id == machine.id, MachineSlot.is_active.is_(True))
+        .order_by(Product.name.asc())
     ).all()
 
     return [InventoryResponse.model_validate(record) for record in records]
@@ -566,8 +587,57 @@ def initialize_owned_machine_inventory(
         reserved_quantity=0,
     )
     db.add(inventory)
+    db.flush()
+    ensure_rack_cells(db, inventory)
     db.commit()
     db.refresh(inventory)
+    return InventoryResponse.model_validate(inventory)
+
+
+@router.patch(
+    "/machines/{machine_id}/inventory/{inventory_id}/cells/{row_number}/{column_number}",
+    response_model=InventoryResponse,
+)
+def adjust_owned_inventory_cell(
+    machine_id: UUID,
+    inventory_id: UUID,
+    row_number: int,
+    column_number: int,
+    adjustment: InventoryCellAdjustment,
+    machine: Machine = Depends(require_machine_operator("inventory:write")),
+    current_admin: Admin = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+) -> InventoryResponse:
+    """Mark one exact row/column rack position stocked or empty."""
+    if row_number not in range(1, 4) or column_number not in range(1, 6):
+        raise HTTPException(status_code=404, detail="Rack position must be within rows 1–3 and columns 1–5.")
+    inventory = db.scalar(
+        select(Inventory)
+        .join(MachineSlot, MachineSlot.id == Inventory.machine_slot_id)
+        .where(Inventory.id == inventory_id, MachineSlot.machine_id == machine.id)
+        .with_for_update()
+    )
+    if inventory is None:
+        raise HTTPException(status_code=404, detail="Product rack not found.")
+    change = set_cell_occupancy(
+        db, inventory, row_number=row_number, column_number=column_number,
+        is_occupied=adjustment.is_occupied,
+    )
+    db.add(InventoryMovement(
+        inventory_id=inventory.id,
+        movement_type=adjustment.movement_type.strip(),
+        quantity_changed=change,
+        row_number=row_number,
+        column_number=column_number,
+        notes=adjustment.notes or f"Rack cell row {row_number}, column {column_number} updated.",
+        performed_by_admin_id=current_admin.id,
+    ))
+    try:
+        db.commit()
+        db.refresh(inventory)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Rack adjustment conflicted with another inventory update.") from exc
     return InventoryResponse.model_validate(inventory)
 
 
@@ -614,22 +684,7 @@ def adjust_owned_machine_inventory(
             detail="Associated machine slot not found.",
         )
 
-    new_quantity = inventory.quantity + adjustment.quantity_changed
-    if new_quantity < 0:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Insufficient stock for this adjustment.",
-        )
-    if new_quantity < inventory.reserved_quantity:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Adjustment would reduce stock below the reserved quantity.",
-        )
-    if new_quantity > slot.capacity:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Adjustment exceeds slot capacity of {slot.capacity}.",
-        )
+    apply_quantity_change(db, inventory, adjustment.quantity_changed)
 
     movement = InventoryMovement(
         inventory_id=inventory.id,
@@ -644,8 +699,6 @@ def adjust_owned_machine_inventory(
         notes=adjustment.notes,
         performed_by_admin_id=current_admin.id,
     )
-    inventory.quantity = new_quantity
-
     try:
         db.add(movement)
         db.commit()

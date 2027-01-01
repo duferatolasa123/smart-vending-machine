@@ -12,6 +12,8 @@ from pydantic import (
     model_validator,
 )
 
+from app.schemas.mcu import RackPosition
+
 
 class DispenseCommand(BaseModel):
     """
@@ -51,6 +53,8 @@ class DispenseCommand(BaseModel):
         gt=0,
     )
 
+    rack_positions: list[RackPosition] = Field(min_length=1, max_length=15)
+
     gantry_profile: Literal["XY_GRAB_RELEASE_V1"] = "XY_GRAB_RELEASE_V1"
     x_position_mm: int = Field(ge=0, le=2000)
     y_position_mm: int = Field(ge=0, le=2000)
@@ -59,6 +63,15 @@ class DispenseCommand(BaseModel):
     issued_at: datetime
 
     expires_at: datetime
+
+    @model_validator(mode="after")
+    def validate_rack_positions(self):
+        if len(self.rack_positions) != self.quantity:
+            raise ValueError("rack_positions must contain one exact cell per dispensed item.")
+        positions = [(cell.row_number, cell.column_number) for cell in self.rack_positions]
+        if len(set(positions)) != len(positions):
+            raise ValueError("rack_positions must not contain duplicate cells.")
+        return self
 
     @model_validator(mode="after")
     def validate_command_timestamps(self):

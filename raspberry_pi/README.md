@@ -163,21 +163,31 @@ be accepted for that machine.
 The bridge uses:
 
 - `GET /api/mcu/{machine_id}/dispense/next`
+- `POST /api/mcu/{machine_id}/dispense/{job_id}/progress`
 - `POST /api/mcu/{machine_id}/dispense/{job_id}/result`
 - `POST /api/mcu/{machine_id}/heartbeat`
 
-The Arduino command is newline-delimited and correlated by `command_id`:
+The Arduino command is newline-delimited and correlated by `command_id`.
+`x_mm`/`y_mm` identify the calibrated centre of row 1, column 1 for that
+product rack. `cells` is the backend-selected row/column list, in dispense
+order; quantity must equal the number of cells:
 
 ```text
-DISPENSE_V2 command_id=<id> x_mm=<x> y_mm=<y> pickup_z_mm=<z> quantity=<quantity> sensor_timeout=<seconds>
+DISPENSE_V3 command_id=<id> x_mm=<rack_x> y_mm=<rack_y> pickup_z_mm=<z> quantity=<quantity> cells=1,1|1,2 sensor_timeout=<seconds>
 ```
 
-For an XY gantry, the Arduino must home both axes, move to the slot
-coordinates, grip the product, release it in the collection tray, and wait for
-the delivery sensor. Only this response is a successful delivery:
+The Arduino maps columns to X using `RACK_COLUMN_PITCH_MM` and rows to Y using
+`RACK_ROW_PITCH_MM`. Set both to measured cell-centre spacing in
+`SmartVendingMachine.ino`; zero leaves motion disabled. The Arduino homes,
+moves to one exact cell, performs the existing grip/release sequence, waits for
+a fresh delivery-sensor confirmation, then advances to the next listed cell.
+It emits one `PROGRESS` response per confirmed item; the bridge persists each
+sensor-confirmed cell before continuing. The terminal response
+includes `delivered_quantity` and `delivered_cells`, including partial progress
+on failure. Only a sensor-confirmed full quantity is a successful delivery:
 
 ```text
-COMPLETED command_id=<id> sensor_confirmed=true sensor_event_id=<id>
+COMPLETED command_id=<id> sensor_confirmed=true delivered_quantity=<quantity> delivered_cells=<confirmed-cell-list> sensor_event_id=<id>
 ```
 
 Timeouts, jams, failed homing, failed grip, invalid coordinates or command

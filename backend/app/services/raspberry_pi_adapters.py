@@ -6,7 +6,7 @@ from uuid import UUID
 import httpx
 
 from app.schemas.dispense_job import DispenseJobResponse
-from app.schemas.mcu import McuDispenseCommand, McuDispenseResult
+from app.schemas.mcu import McuDispenseCommand, McuDispenseProgress, McuDispenseResult
 from app.services.raspberry_pi_bridge import McuBridgeClient, SerialTransport
 
 
@@ -62,6 +62,15 @@ class BackendMcuClient(McuBridgeClient):
             f"{self.base_url}/api/mcu/{self.machine_id}/dispense/{job_id}/result",
             headers=self._headers,
             json=result.model_dump(mode="json"),
+        )
+        self._raise_for_status(response)
+        return DispenseJobResponse.model_validate(response.json())
+
+    def report_progress(self, job_id: str, progress: McuDispenseProgress) -> DispenseJobResponse:
+        response = self.client.post(
+            f"{self.base_url}/api/mcu/{self.machine_id}/dispense/{job_id}/progress",
+            headers=self._headers,
+            json=progress.model_dump(mode="json"),
         )
         self._raise_for_status(response)
         return DispenseJobResponse.model_validate(response.json())

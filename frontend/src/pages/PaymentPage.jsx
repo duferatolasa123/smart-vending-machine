@@ -9,6 +9,20 @@ function getSavedOrder() {
   catch { return null; }
 }
 
+const PAID_ORDER_STATUSES = new Set(["PAID", "COMPLETED", "PAYMENT_REVIEW", "REFUND_PENDING", "REFUNDED"]);
+
+function savePaidOrder(orderId, status) {
+  let saved = {};
+  try { saved = JSON.parse(sessionStorage.getItem("smartvend-active-order") || "{}"); }
+  catch { saved = {}; }
+  sessionStorage.setItem("smartvend-active-order", JSON.stringify({
+    ...(saved?.orderId === orderId ? saved : {}),
+    orderId,
+    status,
+  }));
+  sessionStorage.setItem("smartvend-checkout-started", "true");
+}
+
 export default function PaymentPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -22,7 +36,10 @@ export default function PaymentPage() {
     if (!orderId) return;
     const result = await apiRequest(`/api/orders/${encodeURIComponent(orderId)}/status`);
     setOrderStatus(result);
-    if (result.order_status === "PAID") navigate(`/order/${encodeURIComponent(orderId)}`, { replace: true });
+    if (PAID_ORDER_STATUSES.has(String(result.order_status || "").toUpperCase())) {
+      savePaidOrder(orderId, result.order_status);
+      navigate(`/order/${encodeURIComponent(orderId)}`, { replace: true });
+    }
   }, [orderId, navigate]);
 
   useEffect(() => {
@@ -38,11 +55,11 @@ export default function PaymentPage() {
         if (!active) return;
         setOrderStatus(result);
         setError("");
-        if (result.order_status === "PAID") {
+        if (PAID_ORDER_STATUSES.has(String(result.order_status || "").toUpperCase())) {
+          savePaidOrder(orderId, result.order_status);
           navigate(`/order/${encodeURIComponent(orderId)}`, { replace: true });
           return;
         }
-        if (result.order_status === "PAYMENT_REVIEW") return;
       } catch (requestError) {
         if (active) setError(requestError.message);
       }
@@ -77,7 +94,8 @@ export default function PaymentPage() {
 
   return <section className="payment-kiosk-screen payment-minimal">
     <div className="payment-step-heading">
-      <h1>Scan to pay</h1>
+      <h1>Complete your payment</h1>
+      <p className="payment-intro">Scan this Chapa QR code with your supported payment app and follow the instructions on your device. Keep this screen open while the order status is checked; if the payment needs review, ask the location staff for assistance.</p>
       <strong>{order.currency || "ETB"} {Number(order.total).toFixed(0)}</strong>
       <span>Order {order.orderNumber}</span>
     </div>
@@ -85,7 +103,7 @@ export default function PaymentPage() {
       <div className="qr-frame">
         {needsReview
           ? <div className="qr-state-icon review"><AlertTriangle size={48}/></div>
-          : <QRCodeSVG value={order.checkoutUrl} size={270} level="H" includeMargin bgColor="#ffffff" fgColor="#29233e" aria-label="Chapa payment QR code"/>}
+          : <QRCodeSVG value={order.checkoutUrl} size={270} level="H" includeMargin bgColor="#ffffff" fgColor="#17372b" aria-label="Chapa payment QR code"/>}
       </div>
       <div className="payment-instructions">
         <div className={`payment-wait-state ${needsReview ? "review" : ""}`} aria-live="polite">

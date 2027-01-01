@@ -36,6 +36,11 @@ class InventoryMovement(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "unit_cost IS NULL OR unit_cost >= 0",
             name="ck_inventory_movement_unit_cost_nonnegative",
         ),
+        CheckConstraint(
+            "(row_number IS NULL AND column_number IS NULL) OR "
+            "(row_number BETWEEN 1 AND 3 AND column_number BETWEEN 1 AND 5)",
+            name="ck_inventory_movement_rack_position",
+        ),
     )
 
     inventory_id: Mapped[uuid.UUID] = mapped_column(
@@ -55,6 +60,9 @@ class InventoryMovement(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         Integer,
         nullable=False,
     )
+
+    row_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    column_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     unit_cost: Mapped[Decimal | None] = mapped_column(
         Numeric(12, 2),

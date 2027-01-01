@@ -9,6 +9,7 @@ from app.models.machine_admin_assignments import MachineAdminAssignment
 from app.models.machine_products import MachineProduct
 from app.models.machine_slots import MachineSlot
 from app.models.inventory import Inventory
+from app.models.inventory_cells import InventoryCell
 from app.models.inventory_movements import InventoryMovement
 from app.models.orders import Order
 from app.models.order_items import OrderItem
@@ -32,6 +33,7 @@ __all__ = [
     "MachineProduct",
     "MachineSlot",
     "Inventory",
+    "InventoryCell",
     "InventoryMovement",
     "Order",
     "OrderItem",

@@ -1,4 +1,8 @@
 
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -22,11 +26,38 @@ from app.routers.payments import router as payments_router
 from app.routers.products import router as products_router
 from app.routers.store import router as store_router
 from app.routers.support import router as support_router
+from app.services.dispense_timeout_service import run_dispense_watchdog_once
+
+
+logger = logging.getLogger("smartvend.dispense_watchdog")
+
+
+async def _run_dispense_watchdog() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(run_dispense_watchdog_once)
+        except Exception:
+            logger.exception("Dispense timeout/refund watchdog iteration failed.")
+        await asyncio.sleep(1)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    watchdog = asyncio.create_task(_run_dispense_watchdog())
+    try:
+        yield
+    finally:
+        watchdog.cancel()
+        try:
+            await watchdog
+        except asyncio.CancelledError:
+            pass
 
 app = FastAPI(
     title=settings.app_name,
     description="Backend system for the Smart Vending Machine.",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 cors_origins = list(dict.fromkeys([

@@ -1,14 +1,15 @@
 #include <Arduino.h>
+#include <math.h>
 #include <Servo.h>
 
-// Smart Vending Machine - Arduino Uno firmware contract.
-// Gantry mapping: X moves left/right, Y moves up/down, and Z extends/retracts
-// the gripper to reach a product. The gripper servo closes around the product;
-// product locations are selected by XYZ coordinates, not per-slot motors.
+// Smart Vending Machine - 3x5 product-rack firmware contract.
+// X changes with column, Y changes with row, and Z reaches the product.
+// The x_mm/y_mm command coordinates are the calibrated centre of R1C1.
+// Each item is selected from its exact row/column in the cells list.
 //
-// The Raspberry Pi sends newline-delimited commands such as:
-//   DISPENSE_V2 command_id=... x_mm=... y_mm=... pickup_z_mm=...
-//   quantity=1 sensor_timeout=12
+// Raspberry Pi command:
+//   DISPENSE_V3 command_id=... x_mm=... y_mm=... pickup_z_mm=...
+//   quantity=2 cells=1,1|1,2 sensor_timeout=60
 //
 // Update this pin map after confirming the motor drivers, limit switches,
 // gripper hardware, sensor type, and electrical isolation for the real frame.
@@ -40,18 +41,33 @@ namespace Config {
   const float X_STEPS_PER_MM = 10.0f;
   const float Y_STEPS_PER_MM = 10.0f;
   const float Z_STEPS_PER_MM = 20.0f;
+  // Set these to measured centre-to-centre distances before enabling motion.
+  // Zero intentionally makes the firmware fail closed rather than guess.
+  const float RACK_COLUMN_PITCH_MM = 0.0f;
+  const float RACK_ROW_PITCH_MM = 0.0f;
   const int GRIPPER_OPEN_ANGLE = 25;
   const int GRIPPER_CLOSED_ANGLE = 95;
   const unsigned long GRIPPER_SETTLE_MS = 500;
   const uint8_t DELIVERY_SENSOR_ACTIVE_STATE = LOW;
 }
 
-const size_t COMMAND_BUFFER_SIZE = 220;
+// 15 row/column pairs plus the command ID and fields fit in 360 bytes while
+// keeping the Uno's SRAM use bounded.
+const size_t COMMAND_BUFFER_SIZE = 360;
 const size_t COMMAND_ID_SIZE = 101;
+const uint8_t RACK_ROWS = 3;
+const uint8_t RACK_COLUMNS = 5;
+const uint8_t RACK_MAX_ITEMS = RACK_ROWS * RACK_COLUMNS;
+
+struct RackCell {
+  uint8_t row;
+  uint8_t column;
+};
 
 Servo gripper;
 char commandBuffer[COMMAND_BUFFER_SIZE];
 size_t commandLength = 0;
+char activeCommandId[COMMAND_ID_SIZE] = "";
 unsigned long lastSerialActivity = 0;
 unsigned long sensorEventCounter = 0;
 char lastCommandId[COMMAND_ID_SIZE] = "";
@@ -67,23 +83,6 @@ void printFailure(const char* commandId, const char* errorCode) {
     commandId,
     errorCode,
     errorCode
-  );
-  Serial.println(response);
-  strncpy(lastCommandId, commandId, COMMAND_ID_SIZE - 1);
-  lastCommandId[COMMAND_ID_SIZE - 1] = '\0';
-  strncpy(lastTerminalResponse, response, COMMAND_BUFFER_SIZE - 1);
-  lastTerminalResponse[COMMAND_BUFFER_SIZE - 1] = '\0';
-}
-
-void printCompleted(const char* commandId) {
-  char response[COMMAND_BUFFER_SIZE];
-  sensorEventCounter++;
-  snprintf(
-    response,
-    sizeof(response),
-    "COMPLETED command_id=%s sensor_confirmed=true sensor_event_id=UNO-%lu",
-    commandId,
-    sensorEventCounter
   );
   Serial.println(response);
   strncpy(lastCommandId, commandId, COMMAND_ID_SIZE - 1);
@@ -181,8 +180,7 @@ bool moveToPosition(long xMm, long yMm, long zMm) {
       && pulseAxis(Pins::Z_STEP, Pins::Z_DIR, true, zSteps);
 }
 
-bool waitForDeliverySensor(unsigned long timeoutSeconds) {
-  unsigned long deadline = millis() + (timeoutSeconds * 1000UL);
+bool waitForDeliverySensor(unsigned long deadline) {
   while ((long)(millis() - deadline) < 0) {
     if (digitalRead(Pins::DELIVERY_SENSOR) == Config::DELIVERY_SENSOR_ACTIVE_STATE) {
       return true;
@@ -192,34 +190,200 @@ bool waitForDeliverySensor(unsigned long timeoutSeconds) {
   return false;
 }
 
-bool executeDispense(long xMm, long yMm, long zMm, long quantity, long sensorTimeout) {
+bool waitForSensorClear(unsigned long deadline) {
+  while ((long)(millis() - deadline) < 0) {
+    if (digitalRead(Pins::DELIVERY_SENSOR) != Config::DELIVERY_SENSOR_ACTIVE_STATE) {
+      return true;
+    }
+    delay(Config::SENSOR_POLL_MS);
+  }
+  return false;
+}
+
+bool parseRackCells(const char* input, RackCell* cells, uint8_t* cellCount) {
+  char value[100];
+  if (!extractValue(input, "cells", value, sizeof(value))) {
+    return false;
+  }
+
+  *cellCount = 0;
+  uint16_t used = 0;
+  char* token = strtok(value, "|");
+  while (token != nullptr) {
+    if (*cellCount >= RACK_MAX_ITEMS) {
+      return false;
+    }
+    char* rowEnd = nullptr;
+    long row = strtol(token, &rowEnd, 10);
+    if (rowEnd == token || *rowEnd != ',') {
+      return false;
+    }
+    char* columnStart = rowEnd + 1;
+    char* columnEnd = nullptr;
+    long column = strtol(columnStart, &columnEnd, 10);
+    if (columnEnd == columnStart || *columnEnd != '\0'
+        || row < 1 || row > RACK_ROWS
+        || column < 1 || column > RACK_COLUMNS) {
+      return false;
+    }
+    uint8_t bitIndex = (uint8_t)((row - 1) * RACK_COLUMNS + column - 1);
+    uint16_t bit = (uint16_t)1 << bitIndex;
+    if ((used & bit) != 0) {
+      return false;
+    }
+    used |= bit;
+    cells[*cellCount].row = (uint8_t)row;
+    cells[*cellCount].column = (uint8_t)column;
+    (*cellCount)++;
+    token = strtok(nullptr, "|");
+  }
+  return *cellCount > 0;
+}
+
+void formatRackCells(const RackCell* cells, uint8_t count, char* output, size_t outputSize) {
+  if (count == 0) {
+    strncpy(output, "none", outputSize - 1);
+    output[outputSize - 1] = '\0';
+    return;
+  }
+  output[0] = '\0';
+  for (uint8_t index = 0; index < count; index++) {
+    char part[10];
+    snprintf(part, sizeof(part), "%s%u,%u", index == 0 ? "" : "|",
+      (unsigned int)cells[index].row, (unsigned int)cells[index].column);
+    size_t used = strlen(output);
+    if (used + strlen(part) >= outputSize) {
+      break;
+    }
+    strncat(output, part, outputSize - used - 1);
+  }
+}
+
+bool calculateCellPosition(
+  long rackX,
+  long rackY,
+  const RackCell& cell,
+  long* xMm,
+  long* yMm
+) {
+  if (Config::RACK_COLUMN_PITCH_MM <= 0.0f || Config::RACK_ROW_PITCH_MM <= 0.0f) {
+    return false;
+  }
+  float x = rackX + ((float)cell.column - 1.0f) * Config::RACK_COLUMN_PITCH_MM;
+  float y = rackY + ((float)cell.row - 1.0f) * Config::RACK_ROW_PITCH_MM;
+  if (x < 0.0f || x > 2000.0f || y < 0.0f || y > 2000.0f) {
+    return false;
+  }
+  *xMm = lroundf(x);
+  *yMm = lroundf(y);
+  return true;
+}
+
+bool executeDispense(
+  long rackX,
+  long rackY,
+  long zMm,
+  const RackCell* cells,
+  uint8_t quantity,
+  long sensorTimeout,
+  uint8_t* deliveredCount,
+  const char** errorCode
+) {
+  *deliveredCount = 0;
+  *errorCode = "DISPENSE_FAILED";
+  unsigned long jobDeadline = millis() + ((unsigned long)sensorTimeout * 1000UL);
+  if (Config::RACK_COLUMN_PITCH_MM <= 0.0f || Config::RACK_ROW_PITCH_MM <= 0.0f) {
+    *errorCode = "RACK_NOT_CALIBRATED";
+    return false;
+  }
   if (!homeGantry()) {
+    *errorCode = "HOMING_FAILED";
+    return false;
+  }
+  if ((long)(millis() - jobDeadline) >= 0) {
+    *errorCode = "DELIVERY_SENSOR_TIMEOUT";
     return false;
   }
   gripper.write(Config::GRIPPER_OPEN_ANGLE);
   delay(Config::GRIPPER_SETTLE_MS);
-  for (long item = 0; item < quantity; item++) {
+  for (uint8_t item = 0; item < quantity; item++) {
+    if ((long)(millis() - jobDeadline) >= 0) {
+      *errorCode = "DELIVERY_SENSOR_TIMEOUT";
+      return false;
+    }
+    long xMm;
+    long yMm;
+    if (!calculateCellPosition(rackX, rackY, cells[item], &xMm, &yMm)) {
+      *errorCode = "INVALID_CELL_POSITION";
+      return false;
+    }
+    // Require a fresh sensor transition for every individual item.
+    if (!waitForSensorClear(jobDeadline)) {
+      *errorCode = "SENSOR_NOT_CLEARED";
+      return false;
+    }
     if (!homeGantry()) {
+      *errorCode = "HOMING_FAILED";
       return false;
     }
     if (!moveToPosition(xMm, yMm, zMm)) {
+      *errorCode = "MOTION_LIMIT";
+      return false;
+    }
+    if ((long)(millis() - jobDeadline) >= 0) {
+      *errorCode = "DELIVERY_SENSOR_TIMEOUT";
       return false;
     }
     gripper.write(Config::GRIPPER_CLOSED_ANGLE);
     delay(Config::GRIPPER_SETTLE_MS);
-    // A production frame should add a grip sensor before enabling this path.
     gripper.write(Config::GRIPPER_OPEN_ANGLE);
     delay(Config::GRIPPER_SETTLE_MS);
-    if (!waitForDeliverySensor((unsigned long)sensorTimeout)) {
+    if (!waitForDeliverySensor(jobDeadline)) {
+      *errorCode = "DELIVERY_SENSOR_TIMEOUT";
       return false;
     }
+    (*deliveredCount)++;
+    sensorEventCounter++;
+    Serial.print("PROGRESS command_id=");
+    Serial.print(activeCommandId);
+    Serial.print(" delivered=");
+    Serial.print(*deliveredCount);
+    Serial.print(" total=");
+    Serial.print(quantity);
+    Serial.print(" row=");
+    Serial.print(cells[item].row);
+    Serial.print(" column=");
+    Serial.print(cells[item].column);
+    Serial.print(" sensor_event_id=UNO-");
+    Serial.println(sensorEventCounter);
   }
   return true;
 }
 
+void printTerminal(const char* commandId, const char* status, const char* errorCode,
+                   const RackCell* deliveredCells, uint8_t deliveredCount) {
+  char cellsText[100];
+  char response[COMMAND_BUFFER_SIZE];
+  formatRackCells(deliveredCells, deliveredCount, cellsText, sizeof(cellsText));
+  if (strcmp(status, "COMPLETED") == 0) {
+    snprintf(response, sizeof(response),
+      "COMPLETED command_id=%s sensor_confirmed=true delivered_quantity=%u delivered_cells=%s sensor_event_id=UNO-%lu",
+      commandId, (unsigned int)deliveredCount, cellsText, sensorEventCounter);
+  } else {
+    snprintf(response, sizeof(response),
+      "FAILED command_id=%s sensor_confirmed=false delivered_quantity=%u delivered_cells=%s error_code=%s error_message=%s",
+      commandId, (unsigned int)deliveredCount, cellsText, errorCode, errorCode);
+  }
+  Serial.println(response);
+  strncpy(lastCommandId, commandId, COMMAND_ID_SIZE - 1);
+  lastCommandId[COMMAND_ID_SIZE - 1] = '\0';
+  strncpy(lastTerminalResponse, response, COMMAND_BUFFER_SIZE - 1);
+  lastTerminalResponse[COMMAND_BUFFER_SIZE - 1] = '\0';
+}
+
 void processCommand(char* input) {
   char commandId[COMMAND_ID_SIZE];
-  if (strncmp(input, "DISPENSE_V2", 11) != 0
+  if (strncmp(input, "DISPENSE_V3", 11) != 0 || input[11] != ' '
       || !extractValue(input, "command_id", commandId, sizeof(commandId))) {
     printFailure("UNKNOWN", "INVALID_COMMAND");
     return;
@@ -227,6 +391,11 @@ void processCommand(char* input) {
 
   if (strcmp(commandId, lastCommandId) == 0 && lastTerminalResponse[0] != '\0') {
     Serial.println(lastTerminalResponse);
+    return;
+  }
+  if (commandInProgress && strcmp(commandId, activeCommandId) == 0) {
+    Serial.print("STARTED command_id=");
+    Serial.println(commandId);
     return;
   }
   if (commandInProgress) {
@@ -239,31 +408,36 @@ void processCommand(char* input) {
   long pickupZMm;
   long quantity;
   long sensorTimeout;
+  RackCell cells[RACK_MAX_ITEMS];
+  uint8_t cellCount = 0;
   if (!extractLong(input, "x_mm", &xMm)
       || !extractLong(input, "y_mm", &yMm)
       || !extractLong(input, "pickup_z_mm", &pickupZMm)
       || !extractLong(input, "quantity", &quantity)
       || !extractLong(input, "sensor_timeout", &sensorTimeout)
+      || !parseRackCells(input, cells, &cellCount)
       || xMm < 0 || yMm < 0 || pickupZMm < 0
-      || quantity < 1 || sensorTimeout < 1 || sensorTimeout > 60) {
+      || quantity < 1 || quantity > RACK_MAX_ITEMS || cellCount != quantity
+      || sensorTimeout < 1 || sensorTimeout > 60) {
     printFailure(commandId, "INVALID_PARAMETERS");
     return;
   }
 
   commandInProgress = true;
-  lastCommandId[0] = '\0';
+  strncpy(activeCommandId, commandId, COMMAND_ID_SIZE - 1);
+  activeCommandId[COMMAND_ID_SIZE - 1] = '\0';
   lastTerminalResponse[0] = '\0';
   Serial.print("STARTED command_id=");
   Serial.println(commandId);
   enableDrivers(true);
-  bool completed = executeDispense(xMm, yMm, pickupZMm, quantity, sensorTimeout);
+  uint8_t deliveredCount = 0;
+  const char* errorCode = "DISPENSE_FAILED";
+  bool completed = executeDispense(
+    xMm, yMm, pickupZMm, cells, cellCount, sensorTimeout, &deliveredCount, &errorCode
+  );
   enableDrivers(false);
   commandInProgress = false;
-  if (completed) {
-    printCompleted(commandId);
-  } else {
-    printFailure(commandId, "DISPENSE_FAILED");
-  }
+  printTerminal(commandId, completed ? "COMPLETED" : "FAILED", errorCode, cells, deliveredCount);
 }
 
 void setup() {
@@ -283,7 +457,7 @@ void setup() {
   gripper.write(Config::GRIPPER_OPEN_ANGLE);
   Serial.begin(Config::SERIAL_BAUD);
   lastSerialActivity = millis();
-  Serial.println("READY firmware=SMARTVEND_UNO_V1 protocol=DISPENSE_V2");
+  Serial.println("READY firmware=SMARTVEND_UNO_V2 protocol=DISPENSE_V3");
 }
 
 void loop() {

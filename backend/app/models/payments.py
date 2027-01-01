@@ -10,6 +10,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Integer,
     Numeric,
     String,
     Text,
@@ -111,6 +112,64 @@ class Payment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
     paid_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    refund_status: Mapped[str | None] = mapped_column(
+        String(30),
+        nullable=True,
+        index=True,
+    )
+
+    refund_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 2),
+        nullable=True,
+    )
+
+    payer_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    payer_email: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    payer_phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
+
+    refund_request_reference: Mapped[str | None] = mapped_column(
+        String(150),
+        unique=True,
+        nullable=True,
+    )
+
+    refund_reference: Mapped[str | None] = mapped_column(
+        String(150),
+        unique=True,
+        nullable=True,
+    )
+
+    refund_reason: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    refund_error: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    refund_attempt_count: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        nullable=False,
+    )
+
+    refund_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    refund_last_attempt_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    refunded_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
     )

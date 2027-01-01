@@ -58,8 +58,8 @@ def get_customer_order_status(
             detail="Order not found.",
         )
 
-    payment_status = db.scalar(
-        select(Payment.status)
+    payment = db.scalar(
+        select(Payment)
         .where(Payment.order_id == order.id)
         .order_by(Payment.created_at.desc())
         .limit(1)
@@ -71,6 +71,8 @@ def get_customer_order_status(
             DispenseJob.status,
             DispenseJob.sensor_confirmed,
             DispenseJob.sensor_event_id,
+            DispenseJob.delivered_positions,
+            DispenseJob.error_code,
         )
         .join(Product, Product.id == OrderItem.product_id)
         .outerjoin(DispenseJob, DispenseJob.order_item_id == OrderItem.id)
@@ -82,16 +84,24 @@ def get_customer_order_status(
         order_id=order.id,
         order_number=order.order_number,
         order_status=order.status,
-        payment_status=payment_status,
+        payment_status=payment.status if payment else None,
+        refund_status=payment.refund_status if payment else None,
+        refund_amount=payment.refund_amount if payment else None,
         total_amount=order.total_amount,
         currency=order.currency,
         items=[
             CustomerOrderItemStatus(
                 product_name=product_name,
                 quantity=item.quantity,
+                delivered_quantity=(
+                    item.quantity
+                    if job_status == "COMPLETED" and not delivered_positions
+                    else min(len(delivered_positions or []), item.quantity)
+                ),
                 dispense_status=job_status,
                 sensor_confirmed=sensor_confirmed,
                 sensor_event_id=sensor_event_id,
+                error_code=error_code,
             )
             for (
                 item,
@@ -99,6 +109,8 @@ def get_customer_order_status(
                 job_status,
                 sensor_confirmed,
                 sensor_event_id,
+                delivered_positions,
+                error_code,
             ) in rows
         ],
     )

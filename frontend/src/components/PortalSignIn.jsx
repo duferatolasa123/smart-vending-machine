@@ -19,10 +19,11 @@ export default function PortalSignIn({
   onToggleMode,
   fullName = "",
   setFullName,
+  minimal = false,
 }) {
-  return <section className={`page portal-page portal-login-page portal-tone-${tone}`}>
-    <div className="portal-login-shell">
-      <div className="portal-login-story">
+  return <section className={`page portal-page portal-login-page portal-tone-${tone} ${minimal ? "is-compact" : ""}`}>
+    <div className={`portal-login-shell ${minimal ? "is-compact" : ""}`}>
+      {!minimal && <div className="portal-login-story">
         <div className="portal-brand-lockup">
           <span className="portal-brand-mark"><ShieldCheck size={21} /></span>
           <span><b>SMARTVEND</b><small>OPERATIONS PORTAL</small></span>
@@ -43,15 +44,15 @@ export default function PortalSignIn({
           </div>
           <span className="portal-art-glow" />
         </div>
-      </div>
+      </div>}
 
       <div className="portal-login-card">
-        <div className="portal-login-card-heading">
+        {!minimal && <div className="portal-login-card-heading">
           <span className="portal-login-lock"><LockKeyhole size={20} /></span>
           <span className="portal-card-kicker">{isRegistering ? "CREATE COMPANY ACCOUNT" : "SECURE SIGN-IN"}</span>
           <h2>{isRegistering ? "Start your workspace" : "Welcome back"}</h2>
-          <p>{isRegistering ? "Create a company account to manage your machines and team access." : "Sign in with the account assigned to this workspace."}</p>
-        </div>
+          <p>{isRegistering ? "Create a company account to set up your operations workspace, review the machines in your fleet, and coordinate the team access you manage." : "Enter the email and password assigned to this role. After sign-in, the workspace shows the machines and management tools available to your account."}</p>
+        </div>}
         <form className="portal-login-form" onSubmit={onSubmit}>
           {isRegistering && <><label htmlFor={`portal-name-${tone}`}>Full name</label><div className="portal-login-input"><UserRound size={17} aria-hidden="true" /><input id={`portal-name-${tone}`} type="text" autoComplete="name" placeholder="Your name" value={fullName} onChange={event => setFullName(event.target.value)} required minLength="2" maxLength="150" /></div></>}
           <label htmlFor={`portal-email-${tone}`}>Email address</label>
@@ -87,7 +88,7 @@ export default function PortalSignIn({
           </button>
         </form>
         {showCreateAccount && <button type="button" className="portal-mode-toggle" onClick={onToggleMode}>{isRegistering ? "Already have an account? Sign in" : "New company? Create an account"}</button>}
-        <div className="portal-login-footnote"><ShieldCheck size={15} /><span>Your access is limited to the role and machines assigned to your account.</span></div>
+        {!minimal && <div className="portal-login-footnote"><ShieldCheck size={15} /><span>Your access is limited to the role and machines assigned to your account.</span></div>}
       </div>
     </div>
   </section>;

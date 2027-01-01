@@ -25,7 +25,7 @@ def required_env(name: str) -> str:
 
 def parse_response(line: str, command_id: str) -> tuple[str, dict[str, str]]:
     parts = shlex.split(line.strip())
-    if not parts or parts[0] not in {"STARTED", "COMPLETED", "FAILED"}:
+    if not parts or parts[0] not in {"STARTED", "PROGRESS", "COMPLETED", "FAILED"}:
         raise ValueError("Unknown Arduino response type")
     values: dict[str, str] = {}
     for part in parts[1:]:
@@ -68,6 +68,13 @@ class Backend:
         )
         response.raise_for_status()
 
+    def report_progress(self, job_id: str, progress: dict[str, Any]) -> None:
+        response = self.client.post(
+            f"/api/mcu/{self.machine_id}/dispense/{job_id}/progress",
+            json=progress,
+        )
+        response.raise_for_status()
+
     def close(self) -> None:
         self.client.close()
 
@@ -77,6 +84,8 @@ def failed_result(command_id: str, error_code: str, message: str) -> dict[str, A
         "command_id": command_id,
         "status": "FAILED",
         "sensor_confirmed": False,
+        "delivered_quantity": 0,
+        "delivered_positions": [],
         "error_code": error_code,
         "error_message": message,
         "completed_at": datetime.now(timezone.utc).isoformat(),
@@ -85,10 +94,15 @@ def failed_result(command_id: str, error_code: str, message: str) -> dict[str, A
 
 def process_job(backend: Backend, device: serial.Serial, job: dict[str, Any]) -> None:
     command_id = str(job["command_id"])
+    cells = "|".join(
+        f"{cell['row_number']},{cell['column_number']}"
+        for cell in job["rack_positions"]
+    )
     command = (
-        f"DISPENSE_V2 command_id={command_id} "
+        f"DISPENSE_V3 command_id={command_id} "
         f"x_mm={job['x_position_mm']} y_mm={job['y_position_mm']} "
         f"pickup_z_mm={job['pickup_height_mm']} quantity={job['quantity']} "
+        f"cells={cells} "
         f"sensor_timeout={job.get('sensor_timeout_seconds', 12)}\n"
     )
     device.write(command.encode("ascii"))
@@ -99,14 +113,46 @@ def process_job(backend: Backend, device: serial.Serial, job: dict[str, Any]) ->
             if not line:
                 continue
             status, values = parse_response(line, command_id)
+            if status == "PROGRESS":
+                LOGGER.info(
+                    "Dispense %s confirmed item %s/%s from row %s, column %s",
+                    command_id,
+                    values.get("delivered", "?"),
+                    values.get("total", "?"),
+                    values.get("row", "?"),
+                    values.get("column", "?"),
+                )
+                try:
+                    backend.report_progress(
+                        str(job["job_id"]),
+                        {
+                            "command_id": command_id,
+                            "delivered": int(values["delivered"]),
+                            "total": int(values["total"]),
+                            "row_number": int(values["row"]),
+                            "column_number": int(values["column"]),
+                            "sensor_event_id": values.get("sensor_event_id"),
+                        },
+                    )
+                except Exception:
+                    LOGGER.exception("Could not persist progress for dispense %s; continuing to terminal result", command_id)
+                continue
             if status == "STARTED":
                 continue
+            delivered_positions = []
+            for cell in values.get("delivered_cells", "").split("|"):
+                if not cell or cell == "none":
+                    continue
+                row, column = cell.split(",", 1)
+                delivered_positions.append({"row_number": int(row), "column_number": int(column)})
             backend.report(
                 str(job["job_id"]),
                 {
                     "command_id": command_id,
                     "status": status,
                     "sensor_confirmed": values.get("sensor_confirmed", "false").lower() == "true",
+                    "delivered_quantity": int(values.get("delivered_quantity", len(delivered_positions))),
+                    "delivered_positions": delivered_positions,
                     "sensor_event_id": values.get("sensor_event_id"),
                     "error_code": values.get("error_code"),
                     "error_message": values.get("error_message"),

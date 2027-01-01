@@ -11,6 +11,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -116,6 +117,9 @@ class DispenseJob(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     sensor_event_id: Mapped[str | None] = mapped_column(
         String(100), nullable=True
     )
+
+    rack_positions: Mapped[list[dict[str, int]] | None] = mapped_column(JSON, nullable=True)
+    delivered_positions: Mapped[list[dict[str, int]] | None] = mapped_column(JSON, nullable=True)
 
     order: Mapped["Order"] = relationship("Order")
 

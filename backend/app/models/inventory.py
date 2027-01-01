@@ -15,6 +15,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 from app.models.common import UUIDPrimaryKeyMixin, TimestampMixin
+from app.models.inventory_cells import InventoryCell
 
 if TYPE_CHECKING:
     from app.models.machine_slots import MachineSlot
@@ -63,6 +64,26 @@ class Inventory(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     slot: Mapped["MachineSlot"] = relationship(
         "MachineSlot",
     )
+
+    cells: Mapped[list[InventoryCell]] = relationship(
+        "InventoryCell",
+        back_populates="inventory",
+        cascade="all, delete-orphan",
+        order_by=lambda: (InventoryCell.row_number, InventoryCell.column_number),
+    )
+
+    @property
+    def product_id(self) -> uuid.UUID | None:
+        return self.slot.product_id if self.slot is not None else None
+
+    @property
+    def product_name(self) -> str | None:
+        product = self.slot.product if self.slot is not None else None
+        return product.name if product is not None else None
+
+    @property
+    def capacity(self) -> int:
+        return 15
 
     @property
     def available_quantity(self) -> int:

@@ -31,7 +31,7 @@ def create_support_ticket(
     order = db.get(Order, ticket_data.order_id)
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found.")
-    if order.status not in {"PAID", "COMPLETED", "PAYMENT_REVIEW"}:
+    if order.status not in {"PAID", "COMPLETED", "PAYMENT_REVIEW", "REFUND_PENDING", "REFUNDED"}:
         raise HTTPException(status_code=409, detail="A support report can only be opened for a paid order.")
     existing = db.scalar(
         select(SupportTicket).where(

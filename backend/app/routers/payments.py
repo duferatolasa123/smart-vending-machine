@@ -104,6 +104,16 @@ def _save_verified_payer_contact(
     )
     if payment is None:
         return
+    provider_contact_changed = False
+    if verification.payer_name:
+        payment.payer_name = verification.payer_name[:150]
+        provider_contact_changed = True
+    if verification.payer_email:
+        payment.payer_email = verification.payer_email[:255]
+        provider_contact_changed = True
+    if verification.payer_phone:
+        payment.payer_phone = verification.payer_phone[:30]
+        provider_contact_changed = True
     order = db.get(Order, payment.order_id)
     if order is None:
         return
@@ -119,7 +129,7 @@ def _save_verified_payer_contact(
         order.customer_phone = verification.payer_phone[:30]
         changed = True
 
-    if changed:
+    if changed or provider_contact_changed:
         db.commit()
 
 

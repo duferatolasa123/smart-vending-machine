@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { ShoppingBag, Store, X } from "lucide-react";
+import { ShoppingBag, X } from "lucide-react";
 import { useCart } from "./context/CartContext";
 import AppNavigation from "./components/AppNavigation";
 import WelcomePage from "./pages/WelcomePage";
@@ -15,7 +15,6 @@ import OwnerDashboardPage from "./pages/OwnerDashboardPage";
 import CompanyDashboardPage from "./pages/CompanyDashboardPage";
 import CompanyAdminManagementPage from "./pages/CompanyAdminManagementPage";
 import MachineAdminDashboardPage from "./pages/MachineAdminDashboardPage";
-import AboutPage from "./pages/AboutPage";
 import ContactPage from "./pages/ContactPage";
 import LocationsPage from "./pages/LocationsPage";
 import MachineSalesPage from "./pages/MachineSalesPage";
@@ -60,6 +59,8 @@ export default function App() {
   const isCustomerFlow = ["/shop", "/checkout"].includes(location.pathname);
   const kioskLocked = KIOSK_MODE && !isKioskPath(location.pathname);
   const activeOrder = readActiveOrder();
+  const activeOrderStatus = String(activeOrder?.status || "").toUpperCase();
+  const paidOrderActive = ["PAID", "COMPLETED", "PAYMENT_REVIEW", "REFUND_PENDING", "REFUNDED"].includes(activeOrderStatus);
   const checkoutStarted = sessionStorage.getItem("smartvend-checkout-started") === "true";
   const transactionLock = Boolean(activeOrder?.orderId)
     || (checkoutStarted && itemCount > 0)
@@ -67,15 +68,22 @@ export default function App() {
     || location.pathname === "/payment"
     || location.pathname === "/payment/result"
     || location.pathname.startsWith("/order/");
-  const transactionTarget = activeOrder?.checkoutUrl
-    ? `/payment?orderId=${encodeURIComponent(activeOrder.orderId)}`
-    : "/checkout";
+  const transactionTarget = activeOrder?.orderId && paidOrderActive
+    ? `/order/${encodeURIComponent(activeOrder.orderId)}`
+    : activeOrder?.orderId && activeOrderStatus === "VERIFYING"
+      ? `/payment/result?order_id=${encodeURIComponent(activeOrder.orderId)}`
+      : activeOrder?.checkoutUrl
+        ? `/payment?orderId=${encodeURIComponent(activeOrder.orderId)}`
+        : "/checkout";
   const transactionLocked = transactionLock && !isTransactionPath(location.pathname);
   const customerExperience = isCustomerExperience(location.pathname);
   const workspacePage = isWorkspacePage(location.pathname);
   const isolatedPage = KIOSK_MODE || customerExperience || workspacePage || location.pathname === "/owner/activate";
 
   function cancelPurchase() {
+    if (paidOrderActive || location.pathname === "/payment/result" || location.pathname.startsWith("/order/")) {
+      return;
+    }
     const hasActiveOrder = Boolean(readActiveOrder()?.orderId)
       || sessionStorage.getItem("smartvend-checkout-busy") === "true";
     if (hasActiveOrder && !window.confirm("A payment or machine order may already be in progress and cannot be cancelled here. Return to product selection anyway?")) {
@@ -116,13 +124,13 @@ export default function App() {
   return <div className="app-shell kiosk-shell">
     <header className="kiosk-topbar">
       {isolatedPage
-        ? <div className="brand" aria-label="SMARTVEND"><span className="brand-mark"><Store size={22}/></span><span>SMART<span className="brand-accent">VEND</span></span></div>
-        : <Link className="brand" to="/"><span className="brand-mark"><Store size={22}/></span><span>SMART<span className="brand-accent">VEND</span></span></Link>}
+        ? <div className="brand" aria-label="SMARTVEND"><span>SMART<span className="brand-accent">VEND</span></span></div>
+        : <Link className="brand" to="/"><span>SMART<span className="brand-accent">VEND</span></span></Link>}
       <div className="kiosk-header-right">
         <AppNavigation hidden={isolatedPage || transactionLock} />
         {customerExperience && machine && <span className={`machine-status ${machine.status === "online" ? "online" : "offline"}`}><i/>{machine.status === "online" ? "Machine online" : "Machine unavailable"}</span>}
         {location.pathname === "/shop" && <button className="header-cart" onClick={() => { sessionStorage.setItem("smartvend-checkout-started", "true"); navigate("/checkout"); }}><ShoppingBag size={19}/><span>Cart</span><b>{itemCount}</b></button>}
-        {customerExperience && <button className="cancel-flow-button" type="button" onClick={cancelPurchase} aria-label="Cancel purchase and return to product selection"><X size={17}/><span>Cancel</span></button>}
+        {customerExperience && !paidOrderActive && location.pathname !== "/payment/result" && !location.pathname.startsWith("/order/") && <button className="cancel-flow-button" type="button" onClick={cancelPurchase} aria-label="Cancel purchase and return to product selection"><X size={17}/><span>Cancel</span></button>}
       </div>
     </header>
     <main className="kiosk-main">{kioskLocked ? <Navigate to="/shop" replace /> : transactionLocked ? <Navigate to={transactionTarget} replace /> : <Routes>
@@ -138,13 +146,12 @@ export default function App() {
       <Route path="/company/machine-sales" element={<MachineSalesAdminPage/>}/>
       <Route path="/company/support" element={<SupportTicketsPage/>}/>
       <Route path="/machine-admin" element={<MachineAdminDashboardPage/>}/>
-      <Route path="/about" element={<AboutPage/>}/>
       <Route path="/contact" element={<ContactPage/>}/>
       <Route path="/locations" element={<LocationsPage/>}/>
       <Route path="/machines" element={<MachineSalesPage/>}/>
       <Route path="/order/:orderId" element={<OrderProgressPage/>}/>
       <Route path="*" element={<NotFoundPage/>}/>
     </Routes>}</main>
-    {!isolatedPage && <footer className="company-site-footer"><span>SMARTVEND · Smart retail, thoughtfully connected.</span><div><Link to="/machines">Machines</Link><Link to="/about">About</Link><Link to="/contact">Contact</Link></div><span>© {new Date().getFullYear()} SMARTVEND</span></footer>}
+    {!isolatedPage && <footer className="company-site-footer"><span>SMARTVEND</span><div><Link to="/machines">Machines</Link><Link to="/locations">Locations</Link><Link to="/contact">Contact</Link></div></footer>}
   </div>;
 }

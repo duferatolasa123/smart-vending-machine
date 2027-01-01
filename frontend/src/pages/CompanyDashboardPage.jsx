@@ -79,7 +79,7 @@ export default function CompanyDashboardPage() {
     eyebrow="COMPANY ACCESS"
     title="A clearer view of your"
     highlight="fleet."
-    description="Monitor machine health, review service signals, and keep your vending operation moving from one secure workspace."
+    description="Use the company workspace to review the technical status reported by machines across your active fleet. Check which units are online, identify machines that are offline or have stopped reporting, and open the appropriate management area when a machine needs follow-up. Owner-controlled machines keep their separate owner permissions."
     email={email}
     setEmail={setEmail}
     password={password}
@@ -87,12 +87,13 @@ export default function CompanyDashboardPage() {
     error={error}
     busy={busy}
     onSubmit={isRegistering ? register : login}
-    features={["Live machine health at a glance", "Separate controls for sold machines", "Secure, role-based access"]}
+    features={["Review reported status and last-seen information", "Keep company visibility separate from owner controls", "Use account permissions for each operations area"]}
     showCreateAccount
     isRegistering={isRegistering}
     onToggleMode={() => { setIsRegistering(current => !current); setError(""); }}
     fullName={fullName}
     setFullName={setFullName}
+    minimal
   />;
 
   const onlineCount = machines.filter(machine => machine.status === "online").length;
@@ -100,7 +101,7 @@ export default function CompanyDashboardPage() {
 
   return <section className="page portal-page portal-dashboard portal-tone-company">
     <header className="portal-page-heading">
-      <div><span className="portal-eyebrow">COMPANY OPERATIONS</span><h1>Machine <em>health.</em></h1><p>Technical visibility across your active fleet. Sold machines remain owner-controlled.</p></div>
+      <div><span className="portal-eyebrow">COMPANY OPERATIONS</span><h1>Machine <em>health.</em></h1><p>Review the current status, firmware information, and last reported activity for machines in the company fleet. This view helps your team notice units that may need follow-up while keeping sold machines and their owner controls within the appropriate owner workspace.</p></div>
       <div className="portal-heading-actions">
         <button className="portal-icon-action" onClick={() => loadStatus()} aria-label="Refresh machine status" disabled={busy}><RefreshCw size={17}/></button>
         <button className="portal-icon-action" onClick={logout} aria-label="Sign out"><LogOut size={17}/></button>
@@ -123,6 +124,6 @@ export default function CompanyDashboardPage() {
         <div className="portal-machine-meta"><span>Firmware</span><b>{machine.firmware_version || "Unknown"}</b></div>
         <div className="portal-machine-meta"><span>Last seen</span><b>{machine.last_seen_at ? new Date(machine.last_seen_at).toLocaleString() : "Never"}</b></div>
       </article>)}
-    </div> : !busy && <div className="portal-empty-state"><span><Building2 size={22}/></span><h2>No active machines</h2><p>No active company machines are currently available for technical status viewing.</p></div>}
+    </div> : !busy && <div className="portal-empty-state"><span><Building2 size={22}/></span><h2>No active machines</h2><p>There are no active company machines available in this view yet. When machines are registered and reporting, their status and technical details will appear here for review.</p></div>}
   </section>;
 }

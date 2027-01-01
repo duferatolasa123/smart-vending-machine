@@ -13,6 +13,8 @@ class DispenseJobResponse(TimestampSchema):
     status: str
     attempt_count: int
     command_id: str
+    rack_positions: list[dict[str, int]] | None = None
+    delivered_positions: list[dict[str, int]] | None = None
     error_code: str | None
     error_message: str | None
     started_at: datetime | None

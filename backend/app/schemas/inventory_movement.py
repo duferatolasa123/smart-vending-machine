@@ -25,6 +25,8 @@ class InventoryMovementResponse(BaseSchema):
     inventory_id: UUID
     movement_type: str
     quantity_changed: int
+    row_number: int | None = Field(default=None, ge=1, le=3)
+    column_number: int | None = Field(default=None, ge=1, le=5)
     unit_cost: Decimal | None
     reference: str | None
     notes: str | None

@@ -14,6 +14,7 @@ from app.models.inventory_movements import InventoryMovement
 from app.models.machine_slots import MachineSlot
 from app.models.machines import Machine
 from app.schemas.inventory import InventoryAdjustment, InventoryResponse
+from app.services.inventory_rack import apply_quantity_change, ensure_rack_cells
 from app.security.dependencies import (
     assert_company_machine_control_allowed,
     require_company_admin,
@@ -145,9 +146,10 @@ def initialize_inventory(
         quantity=0,
         reserved_quantity=0,
     )
-
     try:
         db.add(inventory)
+        db.flush()
+        ensure_rack_cells(db, inventory)
         db.commit()
         db.refresh(inventory)
 
@@ -207,25 +209,7 @@ def adjust_inventory(
         )
     assert_company_machine_control_allowed(machine)
 
-    new_quantity = inventory.quantity + adjustment.quantity_changed
-
-    if new_quantity < 0:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Insufficient stock for this adjustment.",
-        )
-
-    if new_quantity < inventory.reserved_quantity:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Adjustment would reduce stock below the reserved quantity.",
-        )
-
-    if new_quantity > slot.capacity:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Adjustment exceeds slot capacity of {slot.capacity}.",
-        )
+    apply_quantity_change(db, inventory, adjustment.quantity_changed)
 
     movement = InventoryMovement(
         inventory_id=inventory.id,
@@ -240,8 +224,6 @@ def adjust_inventory(
         notes=adjustment.notes,
         performed_by_admin_id=current_admin.id,
     )
-
-    inventory.quantity = new_quantity
 
     try:
         db.add(movement)

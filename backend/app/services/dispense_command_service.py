@@ -7,6 +7,8 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.models.dispense_jobs import DispenseJob
+from app.models.inventory import Inventory
+from app.models.inventory_cells import InventoryCell
 from app.models.machines import Machine
 from app.models.machine_slots import MachineSlot
 from app.models.order_items import OrderItem
@@ -207,6 +209,20 @@ def build_dispense_command(
             "Order item product does not match the slot product."
         )
 
+    rack_positions = job.rack_positions or []
+    if not rack_positions:
+        inventory = db.query(Inventory).filter(Inventory.machine_slot_id == slot.id).first()
+        cells = db.query(InventoryCell).filter(
+            InventoryCell.inventory_id == inventory.id if inventory else False,
+            InventoryCell.is_occupied.is_(True),
+        ).order_by(InventoryCell.row_number, InventoryCell.column_number).limit(order_item.quantity).all()
+        if len(cells) != order_item.quantity:
+            raise DispenseAuthorizationError("The product rack does not contain enough occupied cells.")
+        rack_positions = [
+            {"row_number": cell.row_number, "column_number": cell.column_number}
+            for cell in cells
+        ]
+
     # 11. Construct a short-lived command for the gantry.
     issued_at = datetime.now(timezone.utc)
 
@@ -223,6 +239,7 @@ def build_dispense_command(
         machine_slot_id=slot.id,
         slot_code=slot.slot_code,
         quantity=order_item.quantity,
+        rack_positions=rack_positions,
         issued_at=issued_at,
         expires_at=expires_at,
     )
