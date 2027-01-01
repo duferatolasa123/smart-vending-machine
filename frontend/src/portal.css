@@ -467,10 +467,12 @@
 body { min-height: 100vh; background: #245742; color: #f4f7f4; font-size: 16px; }
 .kiosk-shell { background: #245742; color: #f4f7f4; font-size: 16px; }
 .kiosk-topbar, .company-site-footer { background: #245742; border-color: #ffffff30; color: #f4f7f4; }
-.kiosk-topbar .brand, .kiosk-topbar .brand-accent, .site-navigation, .site-navigation-link { color: #f4f7f4; }
+.kiosk-topbar .brand, .kiosk-topbar .brand-accent, .site-navigation { color: #f4f7f4; }
 .kiosk-topbar .brand-mark { background: #d6f36a; color: #17372b; }
-.site-navigation-link:hover, .site-navigation-link.is-active { background: #ffffff1c; color: #fff; }
-.site-navigation-link.is-active { box-shadow: inset 0 0 0 1px #ffffff35; }
+.site-navigation-link, .site-navigation-panel .site-navigation-link { border: 1px solid #d6f36a; background: #f4f7f4; color: #17372b; }
+.site-navigation-link:hover, .site-navigation-panel .site-navigation-link:hover { background: #d6f36a; color: #17372b; }
+.site-navigation-link.is-active, .site-navigation-panel .site-navigation-link.is-active { border-color: #d6f36a; background: #d6f36a; color: #17372b; box-shadow: inset 0 0 0 1px #17372b20; }
+.site-navigation-link:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .company-site-footer a { color: #e0ede4; }
 .company-site-footer a:hover { color: #d6f36a; }
 .machine-status { color: #e0ebe3; }
