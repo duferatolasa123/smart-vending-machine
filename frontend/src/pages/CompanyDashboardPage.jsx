@@ -1,17 +1,13 @@
 import { useEffect, useState } from "react";
 import { Activity, Building2, Clock3, LogOut, RefreshCw } from "lucide-react";
+import { Navigate, useLocation } from "react-router-dom";
 import { apiRequest } from "../services/api";
-import PortalSignIn from "../components/PortalSignIn";
 import { CompanyNavigation } from "../components/PortalNavigation";
-
-const COMPANY_TOKEN_KEY = "smartvend-company-token";
+import { ADMIN_TOKEN_KEY, clearAdminToken } from "../auth/adminSession";
 
 export default function CompanyDashboardPage() {
-  const [token, setToken] = useState(() => sessionStorage.getItem(COMPANY_TOKEN_KEY) || "");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [fullName, setFullName] = useState("");
-  const [isRegistering, setIsRegistering] = useState(false);
+  const [token, setToken] = useState(() => sessionStorage.getItem(ADMIN_TOKEN_KEY) || "");
+  const location = useLocation();
   const [machines, setMachines] = useState([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -28,73 +24,17 @@ export default function CompanyDashboardPage() {
     }
   }
 
-  async function login(event) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const result = await apiRequest("/api/admin/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ email, password }),
-      });
-      sessionStorage.setItem(COMPANY_TOKEN_KEY, result.access_token);
-      setToken(result.access_token);
-      await loadStatus(result.access_token);
-    } catch (requestError) {
-      setError(requestError.message || "Login failed.");
-      setBusy(false);
-    }
-  }
-
-  async function register(event) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const result = await apiRequest("/api/admin/auth/register-company", {
-        method: "POST",
-        body: JSON.stringify({ full_name: fullName, email, password }),
-      });
-      sessionStorage.setItem(COMPANY_TOKEN_KEY, result.access_token);
-      setToken(result.access_token);
-      await loadStatus(result.access_token);
-    } catch (requestError) {
-      setError(requestError.message || "Could not create the company account.");
-      setBusy(false);
-    }
-  }
-
   useEffect(() => {
     if (token) loadStatus(token);
   }, []);
 
   function logout() {
-    sessionStorage.removeItem(COMPANY_TOKEN_KEY);
+    clearAdminToken();
     setToken("");
     setMachines([]);
   }
 
-  if (!token) return <PortalSignIn
-    tone="company"
-    eyebrow="COMPANY ACCESS"
-    title="A clearer view of your"
-    highlight="fleet."
-    description="Use the company workspace to review the technical status reported by machines across your active fleet. Check which units are online, identify machines that are offline or have stopped reporting, and open the appropriate management area when a machine needs follow-up. Owner-controlled machines keep their separate owner permissions."
-    email={email}
-    setEmail={setEmail}
-    password={password}
-    setPassword={setPassword}
-    error={error}
-    busy={busy}
-    onSubmit={isRegistering ? register : login}
-    features={["Review reported status and last-seen information", "Keep company visibility separate from owner controls", "Use account permissions for each operations area"]}
-    showCreateAccount
-    isRegistering={isRegistering}
-    onToggleMode={() => { setIsRegistering(current => !current); setError(""); }}
-    fullName={fullName}
-    setFullName={setFullName}
-    minimal
-  />;
+  if (!token) return <Navigate to="/login" replace state={{ workspace: "company" }} />;
 
   const onlineCount = machines.filter(machine => machine.status === "online").length;
   const attentionCount = machines.length - onlineCount;
@@ -108,6 +48,7 @@ export default function CompanyDashboardPage() {
       </div>
     </header>
     <CompanyNavigation />
+    {location.state?.workspaceNotice && <p className="portal-alert" role="status">{location.state.workspaceNotice}</p>}
     {error && <p className="portal-alert" role="alert">{error}</p>}
     <div className="portal-metric-grid">
       <article className="portal-metric-card"><span className="portal-metric-icon"><Building2 size={19}/></span><small>ACTIVE FLEET</small><strong>{machines.length}</strong><span>machines in your company view</span></article>

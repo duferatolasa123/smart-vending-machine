@@ -20,6 +20,8 @@ import LocationsPage from "./pages/LocationsPage";
 import MachineSalesPage from "./pages/MachineSalesPage";
 import MachineSalesAdminPage from "./pages/MachineSalesAdminPage";
 import SupportTicketsPage from "./pages/SupportTicketsPage";
+import AdminLoginPage from "./pages/AdminLoginPage";
+import WorkspaceAccessGuard from "./components/WorkspaceAccessGuard";
 
 const KIOSK_MODE = import.meta.env.VITE_KIOSK_MODE === "true";
 
@@ -36,6 +38,7 @@ function isCustomerExperience(pathname) {
 function isWorkspacePage(pathname) {
   return pathname === "/owner"
     || pathname === "/machine-admin"
+    || pathname === "/login"
     || pathname.startsWith("/company");
 }
 
@@ -139,12 +142,13 @@ export default function App() {
       <Route path="/checkout" element={<CheckoutPage/>}/>
       <Route path="/payment" element={<PaymentPage/>}/>
       <Route path="/payment/result" element={<PaymentResultPage/>}/>
+      <Route path="/login" element={<AdminLoginPage/>}/>
       <Route path="/owner/activate" element={<OwnerActivationPage/>}/>
-      <Route path="/owner" element={<OwnerDashboardPage/>}/>
-      <Route path="/company" element={<CompanyDashboardPage/>}/>
-      <Route path="/company/admins" element={<CompanyAdminManagementPage/>}/>
-      <Route path="/company/machine-sales" element={<MachineSalesAdminPage/>}/>
-      <Route path="/company/support" element={<SupportTicketsPage/>}/>
+      <Route path="/owner" element={<WorkspaceAccessGuard workspace="owner"><OwnerDashboardPage/></WorkspaceAccessGuard>}/>
+      <Route path="/company" element={<WorkspaceAccessGuard workspace="company"><CompanyDashboardPage/></WorkspaceAccessGuard>}/>
+      <Route path="/company/admins" element={<WorkspaceAccessGuard workspace="company"><CompanyAdminManagementPage/></WorkspaceAccessGuard>}/>
+      <Route path="/company/machine-sales" element={<WorkspaceAccessGuard workspace="company"><MachineSalesAdminPage/></WorkspaceAccessGuard>}/>
+      <Route path="/company/support" element={<WorkspaceAccessGuard workspace="company"><SupportTicketsPage/></WorkspaceAccessGuard>}/>
       <Route path="/machine-admin" element={<MachineAdminDashboardPage/>}/>
       <Route path="/contact" element={<ContactPage/>}/>
       <Route path="/locations" element={<LocationsPage/>}/>

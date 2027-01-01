@@ -22,6 +22,7 @@ COMPANY_MANAGED_MACHINE_LIFECYCLE_STATUSES = {
     "ORDERED",
     "PAYMENT_PENDING",
 }
+COMPANY_WORKSPACE_ROLES = {"SUPER_ADMIN", "ADMIN", "COMPANY_ADMIN", "COMPANY_VIEWER"}
 
 
 def assert_company_machine_control_allowed(machine: Machine) -> Machine:
@@ -86,6 +87,8 @@ def require_roles(*allowed_roles: str):
             role.code.upper()
             for role in current_admin.roles
         }
+        if "MACHINE_OWNER" in allowed and admin_roles.intersection(COMPANY_WORKSPACE_ROLES):
+            admin_roles.discard("MACHINE_OWNER")
 
         if not admin_roles.intersection(allowed):
             raise HTTPException(
@@ -148,7 +151,8 @@ def require_machine_owner(
 ) -> Machine:
     """Require active ownership of the requested machine."""
 
-    if "MACHINE_OWNER" not in _role_codes(current_admin):
+    roles = _role_codes(current_admin)
+    if "MACHINE_OWNER" not in roles or roles.intersection(COMPANY_WORKSPACE_ROLES):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have machine owner permission.",

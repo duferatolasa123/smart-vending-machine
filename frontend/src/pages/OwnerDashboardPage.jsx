@@ -1,15 +1,13 @@
 import { useEffect, useState } from "react";
 import { Activity, Box, Clock3, LogOut, Package, Pause, Play, Plus, RefreshCw, Save, ShieldAlert, Trash2, Upload } from "lucide-react";
+import { Navigate, useLocation } from "react-router-dom";
 import { apiRequest } from "../services/api";
-import PortalSignIn from "../components/PortalSignIn";
 import { OWNER_NAV_ITEMS, SectionNavigation } from "../components/PortalNavigation";
-
-const OWNER_TOKEN_KEY = "smartvend-owner-token";
+import { ADMIN_TOKEN_KEY, clearAdminToken } from "../auth/adminSession";
 
 export default function OwnerDashboardPage() {
-  const [token, setToken] = useState(() => sessionStorage.getItem(OWNER_TOKEN_KEY) || "");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [token, setToken] = useState(() => sessionStorage.getItem(ADMIN_TOKEN_KEY) || "");
+  const location = useLocation();
   const [machines, setMachines] = useState([]);
   const [selectedMachine, setSelectedMachine] = useState(null);
   const [catalog, setCatalog] = useState([]);
@@ -36,24 +34,6 @@ export default function OwnerDashboardPage() {
     } catch (requestError) {
       setError(requestError.message || "Could not load owned machines.");
     } finally {
-      setBusy(false);
-    }
-  }
-
-  async function login(event) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const result = await apiRequest("/api/admin/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ email, password }),
-      });
-      sessionStorage.setItem(OWNER_TOKEN_KEY, result.access_token);
-      setToken(result.access_token);
-      await loadMachines(result.access_token);
-    } catch (requestError) {
-      setError(requestError.message || "Login failed.");
       setBusy(false);
     }
   }
@@ -172,7 +152,7 @@ export default function OwnerDashboardPage() {
   }
 
   function logout() {
-    sessionStorage.removeItem(OWNER_TOKEN_KEY);
+    clearAdminToken();
     setToken("");
     setMachines([]);
     setSelectedMachine(null);
@@ -183,22 +163,7 @@ export default function OwnerDashboardPage() {
     setTimeline([]);
   }
 
-  if (!token) return <PortalSignIn
-    tone="owner"
-    eyebrow="MACHINE OWNER ACCESS"
-    title="Your machines,"
-    highlight="your way."
-    description="Sign in to open the machines assigned to you and review the workspace available for each one. Depending on the account and machine setup, you can update product details and prices, manage rack stock, review order activity, and pause or resume sales."
-    email={email}
-    setEmail={setEmail}
-    password={password}
-    setPassword={setPassword}
-    error={error}
-    busy={busy}
-    onSubmit={login}
-    features={["Open only the machines connected to your owner account", "Manage configured product listings, prices, and rack stock", "Review recent orders, machine activity, and control changes"]}
-    minimal
-  />;
+  if (!token) return <Navigate to="/login" replace state={{ workspace: "owner" }} />;
 
   return <section className="page portal-page portal-dashboard portal-tone-owner">
     <header className="portal-page-heading">
@@ -206,6 +171,7 @@ export default function OwnerDashboardPage() {
       <button className="portal-icon-action" onClick={logout} aria-label="Sign out"><LogOut size={17}/></button>
     </header>
     <SectionNavigation label="OWNER WORKSPACE" items={selectedMachine ? OWNER_NAV_ITEMS : OWNER_NAV_ITEMS.slice(0, 1)} />
+    {location.state?.workspaceNotice && <p className="portal-alert" role="status">{location.state.workspaceNotice}</p>}
     {error && <p className="portal-alert" role="alert">{error}</p>}
     <div className="portal-section-heading" id="owner-machines"><div><span className="portal-eyebrow">YOUR FLEET</span><h2>Assigned machines</h2></div><span className="portal-section-count">{busy ? "Loading…" : `${machines.length} assigned`}</span></div>
     {machines.length ? <div className="portal-machine-grid portal-owner-machine-grid">

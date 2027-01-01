@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { LockKeyhole, ShieldCheck } from "lucide-react";
 import { apiRequest } from "../services/api";
+import { setAdminToken } from "../auth/adminSession";
 
 export default function OwnerActivationPage() {
   const [searchParams] = useSearchParams();
@@ -30,7 +31,7 @@ export default function OwnerActivationPage() {
           new_password: password,
         }),
       });
-      sessionStorage.setItem("smartvend-owner-token", result.access_token);
+      setAdminToken(result.access_token);
       setComplete(true);
     } catch (requestError) {
       setError(requestError.message || "Activation failed.");
@@ -40,10 +41,10 @@ export default function OwnerActivationPage() {
   return <section className="page payment-minimal">
     <div className="payment-step-heading">
       <h1>{complete ? "Account ready" : "Activate your owner account"}</h1>
-      <span>{complete ? "Your machine ownership account is active." : "Create a secure password to continue."}</span>
+      <span>{complete ? "Your machine ownership account is active. You can now sign in to the owner workspace to review the machine assigned to you and manage the tools available for that machine." : "Choose a password of at least 12 characters and enter it again to confirm. Once activation succeeds, use your owner account to access the assigned machine workspace."}</span>
     </div>
     {complete
-      ? <button className="primary-touch-button" onClick={() => navigate("/")}>CONTINUE <ShieldCheck size={20}/></button>
+      ? <button className="primary-touch-button" onClick={() => navigate("/owner", { replace: true })}>OPEN OWNER WORKSPACE <ShieldCheck size={20}/></button>
       : <form className="customer-details" onSubmit={activate}>
         <label><LockKeyhole size={16}/> New password<input type="password" minLength="12" value={password} onChange={event => setPassword(event.target.value)} required /></label>
         <label><LockKeyhole size={16}/> Confirm password<input type="password" minLength="12" value={confirmation} onChange={event => setConfirmation(event.target.value)} required /></label>
