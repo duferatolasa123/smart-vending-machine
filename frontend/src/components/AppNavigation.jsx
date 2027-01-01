@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
-import { Home, Info, Mail, MapPin, Menu, Tag, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 
 const PUBLIC_LINKS = [
-  { to: "/", label: "Home", icon: Home, end: true },
-  { to: "/machines", label: "Machines", icon: Tag },
-  { to: "/locations", label: "Locations", icon: MapPin },
-  { to: "/about", label: "About", icon: Info },
-  { to: "/contact", label: "Contact", icon: Mail },
+  { to: "/", label: "Home", end: true },
+  { to: "/machines", label: "Machines" },
+  { to: "/locations", label: "Locations" },
+  { to: "/contact", label: "Contact" },
 ];
 
 export default function AppNavigation({ hidden = false }) {
@@ -30,13 +29,12 @@ export default function AppNavigation({ hidden = false }) {
       {menuOpen ? <X size={19} /> : <Menu size={19} />}
     </button>
     <nav className="site-navigation-panel" id="site-navigation-panel" aria-label="Company navigation">
-      {PUBLIC_LINKS.map(({ to, label, icon: Icon, end }) => <NavLink
+      {PUBLIC_LINKS.map(({ to, label, end }) => <NavLink
         key={to}
         to={to}
         end={end}
         className={({ isActive }) => `site-navigation-link ${isActive ? "is-active" : ""}`}
       >
-        <Icon size={15} aria-hidden="true" />
         <span>{label}</span>
       </NavLink>)}
     </nav>
