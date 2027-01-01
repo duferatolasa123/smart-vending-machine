@@ -195,17 +195,17 @@ def fulfill_verified_chapa_payment(
                     "provider transaction ID."
                 )
 
-            if order.status == "PAYMENT_REVIEW":
+            if order.status in {"PAYMENT_REVIEW", "REFUND_PENDING", "REFUNDED"}:
                 return PaymentFulfillmentResult(
                     merchant_order_id=payment.merchant_order_id,
                     transaction_id=payment.transaction_id,
                     payment_status="SUCCESS",
-                    order_status="PAYMENT_REVIEW",
+                    order_status=order.status,
                     dispense_jobs_created=0,
-                    requires_manual_review=True,
+                    requires_manual_review=order.status != "REFUNDED",
                 )
 
-            if order.status != "PAID":
+            if order.status not in {"PAID", "COMPLETED"}:
                 raise PaymentFulfillmentStateError(
                     "The payment is successful, but the order is "
                     f"in unexpected state {order.status!r}."
@@ -223,7 +223,7 @@ def fulfill_verified_chapa_payment(
                 )
             ).all()
 
-            if len(existing_jobs) != len(order_items):
+            if len(existing_jobs) != len(order_items) and order.status == "PAID":
                 raise PaymentFulfillmentStateError(
                     "The paid order does not have exactly one "
                     "dispense job per order item."

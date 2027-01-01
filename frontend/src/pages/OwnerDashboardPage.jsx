@@ -99,6 +99,12 @@ export default function OwnerDashboardPage() {
         body: JSON.stringify({ is_occupied: !cell.is_occupied, movement_type: "OWNER_RACK_ADJUSTMENT" }),
       });
       setInventory(current => current.map(item => item.id === updated.id ? updated : item));
+      const productId = updated.product_id || record.product_id;
+      if (productId) {
+        setCatalog(current => current.map(item => item.product_id === productId
+          ? { ...item, available_quantity: updated.available_quantity }
+          : item));
+      }
     } catch (requestError) {
       setError(requestError.message || "Could not adjust inventory.");
     } finally {
